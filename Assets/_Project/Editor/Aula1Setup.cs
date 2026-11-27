@@ -285,26 +285,20 @@ public static class Aula1Setup
         locomotionState.motion = blendTree;
         baseLayer.stateMachine.defaultState = locomotionState;
 
-        Transform visualAnimado = selecionado.transform.Find("Bip_Animation");
-        Animator animator = visualAnimado != null
-            ? visualAnimado.GetComponentInChildren<Animator>(true)
-            : null;
-        if (animator == null)
-        {
-            animator = selecionado.GetComponentInChildren<Animator>(true);
-        }
-
-        if (animator == null)
-        {
-            animator = Undo.AddComponent<Animator>(selecionado);
-        }
-
         Avatar bipAvatar = AssetDatabase.LoadAllAssetsAtPath(BipAnimationModelPath)
             .OfType<Avatar>()
             .FirstOrDefault(candidate => candidate.isValid && candidate.isHuman);
         if (bipAvatar == null)
         {
             Debug.LogError("O Avatar humanoide do Bip_Animation não está disponível; o controller não foi atribuído.");
+            return;
+        }
+
+        Animator animator = selecionado.GetComponentsInChildren<Animator>(true)
+            .FirstOrDefault(candidate => candidate.avatar == bipAvatar);
+        if (animator == null)
+        {
+            Debug.LogError("Não encontrei no personagem o Animator com o Avatar humanoide do Bip_Animation.");
             return;
         }
 
@@ -337,6 +331,77 @@ public static class Aula1Setup
         Selection.activeGameObject = selecionado;
 
         Debug.Log($"Animator do Bip criado/atualizado: {BipAnimatorControllerPath}");
+    }
+
+    [MenuItem("Bip_project/Aula 1/Ativar Animações do Bip")]
+    private static void AtivarAnimacoesDoBip()
+    {
+        GameObject bip = Selection.activeGameObject;
+        if (bip == null || EditorUtility.IsPersistent(bip))
+        {
+            EditorUtility.DisplayDialog("Aula 1", "Selecione o objeto raiz Bip na Hierarchy.", "OK");
+            return;
+        }
+
+        if (!PrepararModeloAnimadoDoBip())
+        {
+            return;
+        }
+
+        AnimationClip corrida = AssetDatabase.LoadAllAssetsAtPath(BipAnimationModelPath)
+            .OfType<AnimationClip>()
+            .FirstOrDefault(clip =>
+                clip.name.IndexOf("run", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || clip.name.IndexOf("corr", System.StringComparison.OrdinalIgnoreCase) >= 0);
+        if (corrida == null)
+        {
+            Debug.LogError($"O FBX humanoide não contém um clipe de corrida: {BipAnimationModelPath}");
+            return;
+        }
+
+        Selection.activeGameObject = bip;
+        CriarAnimatorDoBip();
+
+        Avatar bipAvatar = AssetDatabase.LoadAllAssetsAtPath(BipAnimationModelPath)
+            .OfType<Avatar>()
+            .FirstOrDefault(avatar => avatar.isValid && avatar.isHuman);
+        Animator animator = bip.GetComponentsInChildren<Animator>(true)
+            .FirstOrDefault(candidate => candidate.avatar == bipAvatar);
+        RuntimeAnimatorController controller =
+            AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(BipAnimatorControllerPath);
+        if (bipAvatar == null || animator == null || controller == null)
+        {
+            Debug.LogError("Não foi possível localizar o Animator humanoide do Bip ou o controller gerado.");
+            return;
+        }
+
+        Undo.RecordObject(animator, "Ativar animações do Bip");
+        animator.avatar = bipAvatar;
+        animator.runtimeAnimatorController = controller;
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        animator.enabled = true;
+        EditorUtility.SetDirty(animator);
+
+        Component movement = EncontrarComponente(bip, "PlayerMovement");
+        if (movement != null)
+        {
+            Undo.RecordObject(movement, "Ligar animações ao movimento do Bip");
+            SerializedObject movementSerialized = new SerializedObject(movement);
+            SerializedProperty animatorProperty = movementSerialized.FindProperty("animator");
+            if (animatorProperty != null)
+            {
+                animatorProperty.objectReferenceValue = animator;
+                movementSerialized.ApplyModifiedProperties();
+                EditorUtility.SetDirty(movement);
+            }
+        }
+
+        EditorUtility.SetDirty(controller);
+        AssetDatabase.SaveAssets();
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(bip.scene);
+        Selection.activeGameObject = bip;
+        Debug.Log($"Animações ativadas no Bip. Clipe de corrida: {corrida.name}; controller: {BipAnimatorControllerPath}.");
     }
 
     [MenuItem("Bip_project/Aula 1/Criar Pacote de Animações do Bip")]
