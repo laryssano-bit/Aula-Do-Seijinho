@@ -15,18 +15,57 @@ public class PlayerCameraFollow : MonoBehaviour
     public float maxFollowDistance = 12f;
 
     [Header("Suavização")]
-    public float positionSmoothTime = 0.15f;
-    public float rotationSpeed = 10f;
+    public float positionSmoothTime = 0.12f;
+    public float directionSmoothTime = 0.1f;
+    public float rotationSpeed = 12f;
+
+    [Header("Controle por mouse")]
+    public float mouseSensitivity = 0.12f;
+    public float minPitch = -15f;
+    public float maxPitch = 65f;
 
     private Vector3 positionVelocity;
+    private float yaw;
+    private float pitch;
     private bool initialized;
     private bool reportedInvalidTarget;
+
+    private void OnEnable()
+    {
+        if (Application.isPlaying)
+        {
+            AtualizarCursor();
+        }
+    }
+
+    private void OnDisable()
+    {
+        LiberarCursor();
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (hasFocus)
+        {
+            AtualizarCursor();
+        }
+        else
+        {
+            LiberarCursor();
+        }
+    }
 
     private void LateUpdate()
     {
         if (target == null)
         {
-            return;
+            target = EncontrarAlvoDoBip();
+            if (target == null)
+            {
+                return;
+            }
+
+            initialized = false;
         }
 
         if (target == transform)
@@ -42,19 +81,17 @@ public class PlayerCameraFollow : MonoBehaviour
         }
 
         AjustarZoomComScroll();
-
-        Vector3 forward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
-        if (forward.sqrMagnitude < 0.001f)
+        AtualizarCursor();
+        if (!initialized)
         {
-            forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            InicializarOrbit();
         }
 
-        forward.Normalize();
+        AtualizarOrbitComMouse();
 
         Vector3 lookPoint = target.position + Vector3.up * lookHeight;
-        Vector3 desiredPosition = target.position
-            - forward * followDistance
-            + Vector3.up * followHeight;
+        Quaternion orbitRotation = Quaternion.Euler(pitch, yaw, 0f);
+        Vector3 desiredPosition = lookPoint + orbitRotation * Vector3.back * followDistance;
 
         if (!initialized)
         {
@@ -77,8 +114,82 @@ public class PlayerCameraFollow : MonoBehaviour
             transform.rotation = Quaternion.Slerp(
                 transform.rotation,
                 desiredRotation,
-                rotationSpeed * Time.deltaTime);
+                1f - Mathf.Exp(-rotationSpeed * Time.deltaTime));
         }
+    }
+
+    private void AtualizarOrbitComMouse()
+    {
+        if (Mouse.current == null || !Application.isFocused ||
+            !Mouse.current.rightButton.isPressed ||
+            (DialogueUI.Instance != null && DialogueUI.Instance.Busy))
+        {
+            return;
+        }
+
+        Vector2 mouseDelta = Mouse.current.delta.ReadValue();
+        yaw += mouseDelta.x * mouseSensitivity;
+        pitch = Mathf.Clamp(pitch - mouseDelta.y * mouseSensitivity, minPitch, maxPitch);
+    }
+
+    private void InicializarOrbit()
+    {
+        yaw = target.eulerAngles.y;
+        pitch = Mathf.Atan2(followHeight - lookHeight, Mathf.Max(followDistance, 0.001f)) * Mathf.Rad2Deg;
+
+        pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+    }
+
+    private Transform EncontrarAlvoDoBip()
+    {
+        GameObject[] players = GameObject.FindGameObjectsWithTag("Player");
+        Transform fallback = null;
+        foreach (GameObject player in players)
+        {
+            PlayerMovement movement = player.GetComponent<PlayerMovement>();
+            if (movement != null && movement.enabled)
+            {
+                return movement.transform;
+            }
+
+            PlayerMovement[] childMovements = player.GetComponentsInChildren<PlayerMovement>(true);
+            foreach (PlayerMovement childMovement in childMovements)
+            {
+                if (childMovement.enabled)
+                {
+                    return childMovement.transform;
+                }
+            }
+
+            if (fallback == null)
+            {
+                fallback = player.transform;
+            }
+        }
+
+        return fallback;
+    }
+
+    private void AtualizarCursor()
+    {
+        if (!Application.isPlaying)
+        {
+            return;
+        }
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private static void LiberarCursor()
+    {
+        if (!Application.isPlaying)
+        {
+            return;
+        }
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     private void AjustarZoomComScroll()
