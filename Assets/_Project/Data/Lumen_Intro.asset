@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 241ccd8e495da1e4493320777f3e6dbc, type: 3}
+  m_Name: Lumen_Intro
+  m_EditorClassIdentifier: Assembly-CSharp::DialogueData
+  speakerName: Arcano Lumen
+  lines:
+  - "Bip! Voc\xEA ainda brilha azul."
+  - "O Imperador Rubro roubou o N\xFAcleo Aurora."
+  - Leve o Pulso de Luz. Use quando ele baixar a guarda.
+  unlocksLightPulse: 1

@@ -34,7 +34,18 @@ public class PlayerMovement : MonoBehaviour
 
     private void Awake()
     {
+        PlayerMovement parentMovement = transform.parent != null
+            ? transform.parent.GetComponentInParent<PlayerMovement>()
+            : null;
+        if (parentMovement != null && parentMovement.enabled)
+        {
+            enabled = false;
+            return;
+        }
+
         characterController = GetComponent<CharacterController>();
+        characterController.enabled = true;
+        ConfigurarCharacterController();
         standingHeight = characterController.height;
         standingCenter = characterController.center;
         moveAction = InputSystem.actions.FindAction("Move");
@@ -55,6 +66,11 @@ public class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
+        if (characterController == null || !characterController.enabled)
+        {
+            return;
+        }
+
         if (cam == null)
         {
             cam = Camera.main;
@@ -133,6 +149,51 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    private void ConfigurarCharacterController()
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        bool encontrouRenderer = false;
+        Bounds bounds = default;
+
+        foreach (Renderer renderer in renderers)
+        {
+            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            if (!encontrouRenderer)
+            {
+                bounds = renderer.bounds;
+                encontrouRenderer = true;
+            }
+            else
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+        }
+
+        if (!encontrouRenderer || bounds.size.y <= Mathf.Epsilon)
+        {
+            Debug.LogError("PlayerMovement precisa de um Renderer ativo nos filhos para ajustar a colisão do Bip.", this);
+            return;
+        }
+
+        Vector3 scale = transform.lossyScale;
+        float scaleX = Mathf.Max(Mathf.Abs(scale.x), 0.0001f);
+        float scaleY = Mathf.Max(Mathf.Abs(scale.y), 0.0001f);
+        float scaleZ = Mathf.Max(Mathf.Abs(scale.z), 0.0001f);
+        float horizontalSize = Mathf.Min(bounds.size.x / scaleX, bounds.size.z / scaleZ);
+        float radius = Mathf.Max(0.05f, horizontalSize * 0.25f);
+        float height = Mathf.Max(bounds.size.y / scaleY, radius * 2f);
+
+        characterController.height = height;
+        characterController.radius = Mathf.Min(radius, height * 0.45f);
+        characterController.center = transform.InverseTransformPoint(bounds.center);
+        characterController.stepOffset = Mathf.Min(0.3f, height * 0.2f);
+        characterController.skinWidth = Mathf.Min(0.02f, characterController.radius * 0.1f);
+    }
+
     private void AtualizarAgachamento(bool wantsToCrouch)
     {
         if (isCrouching == wantsToCrouch)
@@ -149,6 +210,19 @@ public class PlayerMovement : MonoBehaviour
             standingCenter.x,
             standingCenter.y - (standingHeight - newHeight) * 0.5f,
             standingCenter.z);
+    }
+
+    public void ResetAfterRespawn()
+    {
+        verticalVelocity = 0f;
+        if (characterController == null)
+        {
+            return;
+        }
+
+        isCrouching = false;
+        characterController.height = standingHeight;
+        characterController.center = standingCenter;
     }
 
     private bool TemParametroAnimator(string nome, AnimatorControllerParameterType tipo)

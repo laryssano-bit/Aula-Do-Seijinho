@@ -12,9 +12,9 @@ public class PlayerCombat : MonoBehaviour
     public GameObject lightPulsePrefab;
     public Camera aimCamera;
     public AimReticleUI aimReticle;
-    public float meleeRadius = 0.8f;
+    public Vector3 meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
     public int meleeDamage = 20;
-    public float pulseCooldown = 0.03f;
+    public float pulseCooldown = 1f;
     public float pulseSpeed = 18f;
     public float aimDistance = 100f;
 
@@ -118,9 +118,14 @@ public class PlayerCombat : MonoBehaviour
             return;
         }
 
-        Collider[] hits = Physics.OverlapSphere(
+        Vector3 hitboxSize = new Vector3(
+            Mathf.Max(0.1f, meleeHitboxSize.x),
+            Mathf.Max(0.1f, meleeHitboxSize.y),
+            Mathf.Max(0.1f, meleeHitboxSize.z));
+        Collider[] hits = Physics.OverlapBox(
             hitPoint.position,
-            meleeRadius,
+            hitboxSize * 0.5f,
+            hitPoint.rotation,
             enemyLayer,
             QueryTriggerInteraction.Ignore);
         damagedHealth.Clear();
@@ -173,6 +178,7 @@ public class PlayerCombat : MonoBehaviour
             : new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
         Ray aimRay = aimCamera.ScreenPointToRay(pointerPosition);
         Vector3 aimPoint = aimRay.GetPoint(aimDistance);
+        Health aimedHealth = null;
         RaycastHit[] aimHits = Physics.RaycastAll(
             aimRay,
             aimDistance,
@@ -188,6 +194,7 @@ public class PlayerCombat : MonoBehaviour
             }
 
             aimPoint = hit.point;
+            aimedHealth = hit.collider.GetComponentInParent<Health>();
             break;
         }
 
@@ -199,6 +206,7 @@ public class PlayerCombat : MonoBehaviour
 
         pulse.SetOwner(ownerRoot);
         pulseObject.transform.rotation = Quaternion.LookRotation(shotDirection.normalized, Vector3.up);
+        pulse.SetAimTarget(aimedHealth, aimPoint, shotDirection.normalized);
         body.linearVelocity = shotDirection.normalized * pulseSpeed;
         nextPulseTime = Time.time + pulseCooldown;
     }
@@ -210,7 +218,14 @@ public class PlayerCombat : MonoBehaviour
             return;
         }
 
+        Vector3 hitboxSize = new Vector3(
+            Mathf.Max(0.1f, meleeHitboxSize.x),
+            Mathf.Max(0.1f, meleeHitboxSize.y),
+            Mathf.Max(0.1f, meleeHitboxSize.z));
+        Matrix4x4 previousMatrix = Gizmos.matrix;
+        Gizmos.matrix = Matrix4x4.TRS(hitPoint.position, hitPoint.rotation, Vector3.one);
         Gizmos.color = Color.cyan;
-        Gizmos.DrawWireSphere(hitPoint.position, meleeRadius);
+        Gizmos.DrawWireCube(Vector3.zero, hitboxSize);
+        Gizmos.matrix = previousMatrix;
     }
 }

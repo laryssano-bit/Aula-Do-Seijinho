@@ -8,6 +8,8 @@ public class HealthBar : MonoBehaviour
     public Health health;
     public bool faceCamera;
 
+    private Image fillImage;
+
     private void OnEnable()
     {
         if (slider == null)
@@ -15,11 +17,55 @@ public class HealthBar : MonoBehaviour
             slider = GetComponent<Slider>();
         }
 
-        if (slider == null || health == null)
+        if (health == null)
         {
-            Debug.LogError("HealthBar precisa de um Slider e de uma referência a Health.", this);
+            health = GetComponentInParent<Health>();
+        }
+
+        if (slider == null)
+        {
+            Debug.LogError("HealthBar precisa de um Slider.", this);
             return;
         }
+
+        if (health == null)
+        {
+            Debug.LogError("HealthBar não encontrou Health no objeto ou nos pais.", this);
+            return;
+        }
+
+        if (slider.fillRect == null)
+        {
+            Image[] images = slider.GetComponentsInChildren<Image>(true);
+            foreach (Image image in images)
+            {
+                if (image.transform != slider.transform)
+                {
+                    slider.fillRect = image.rectTransform;
+                    break;
+                }
+            }
+        }
+
+        if (slider.fillRect == null)
+        {
+            Debug.LogError("HealthBar precisa de uma imagem de preenchimento como filha do Slider.", this);
+            return;
+        }
+
+        fillImage = slider.fillRect.GetComponent<Image>();
+        if (fillImage == null)
+        {
+            Debug.LogError("A imagem de preenchimento do HealthBar precisa de um componente Image.", slider.fillRect);
+            return;
+        }
+
+        fillImage.type = Image.Type.Filled;
+        fillImage.fillMethod = Image.FillMethod.Horizontal;
+        fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.SetValueWithoutNotify(1f);
 
         health.OnChanged.AddListener(AtualizarBarra);
         AtualizarBarra(health.Current, health.maxHealth);
@@ -35,6 +81,11 @@ public class HealthBar : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (fillImage != null && health != null)
+        {
+            AtualizarBarra(health.Current, health.maxHealth);
+        }
+
         if (!faceCamera || Camera.main == null)
         {
             return;
@@ -49,15 +100,14 @@ public class HealthBar : MonoBehaviour
 
     private void AtualizarBarra(int atual, int maximo)
     {
-        if (slider == null)
+        if (slider == null || fillImage == null)
         {
             return;
         }
 
-        slider.minValue = 0f;
-        slider.maxValue = 1f;
-        slider.value = maximo > 0
+        float proporcao = maximo > 0
             ? Mathf.Clamp01((float)atual / maximo)
             : 0f;
+        fillImage.fillAmount = proporcao;
     }
 }

@@ -110,9 +110,9 @@ public static class Aula2Setup
         combat.lightPulsePrefab = pulsePrefab;
         combat.aimCamera = Camera.main;
         combat.aimReticle = CriarMiraDoMouse(bipMovement.gameObject.scene);
-        combat.meleeRadius = 0.8f;
+        combat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
         combat.meleeDamage = 20;
-        combat.pulseCooldown = 0.03f;
+        combat.pulseCooldown = 1f;
         combat.pulseSpeed = 18f;
         EditorUtility.SetDirty(combat);
         PrefabUtility.RecordPrefabInstancePropertyModifications(combat);
@@ -460,6 +460,20 @@ public static class Aula2Setup
             disableOnDeath = Undo.AddComponent<DisableOnDeath>(dummy);
         }
 
+        DummyRespawner respawner = vila.GetComponent<DummyRespawner>();
+        if (respawner == null)
+        {
+            respawner = Undo.AddComponent<DummyRespawner>(vila);
+        }
+        else
+        {
+            Undo.RecordObject(respawner, "Configurar reaparecimento do Dummy");
+        }
+
+        respawner.dummy = dummy;
+        respawner.respawnDelay = 1.5f;
+        EditorUtility.SetDirty(respawner);
+
         if (!ConfigurarBarraVidaDummy(dummy, health, dummyHeight))
         {
             Undo.RevertAllDownToGroup(undoGroup);
@@ -609,6 +623,9 @@ public static class Aula2Setup
             fill.offsetMax = Vector2.zero;
             Image fillImage = Undo.AddComponent<Image>(fill.gameObject);
             fillImage.color = new Color(0.9f, 0.08f, 0.08f, 1f);
+            fillImage.type = Image.Type.Filled;
+            fillImage.fillMethod = Image.FillMethod.Horizontal;
+            fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
             slider.fillRect = fill;
 
             HealthBar healthBar = Undo.AddComponent<HealthBar>(sliderRect.gameObject);
@@ -639,6 +656,63 @@ public static class Aula2Setup
                 : 0f;
             EditorUtility.SetDirty(healthBar);
         }
+
+        Slider configuredSlider = sliderRect.GetComponent<Slider>();
+        HealthBar configuredHealthBar = sliderRect.GetComponent<HealthBar>();
+        if (configuredSlider == null || configuredHealthBar == null)
+        {
+            Debug.LogError("Dummy_HealthBar precisa conter Slider e HealthBar.", sliderRect);
+            return false;
+        }
+
+        RectTransform fillRect = configuredSlider.fillRect;
+        if (fillRect == null || fillRect.GetComponent<Image>() == null)
+        {
+            Image[] images = sliderRect.GetComponentsInChildren<Image>(true);
+            foreach (Image image in images)
+            {
+                if (image.transform != sliderRect)
+                {
+                    fillRect = image.rectTransform;
+                    break;
+                }
+            }
+        }
+
+        if (fillRect == null)
+        {
+            Debug.LogError("Dummy_HealthBar não tem uma imagem de preenchimento.", sliderRect);
+            return false;
+        }
+
+        Image configuredFillImage = fillRect.GetComponent<Image>();
+        if (configuredFillImage == null)
+        {
+            Debug.LogError("A imagem de preenchimento de Dummy_HealthBar está incompleta.", fillRect);
+            return false;
+        }
+
+        Undo.RecordObject(configuredSlider, "Reaplicar configuração do Slider do Dummy");
+        Undo.RecordObject(configuredHealthBar, "Reaplicar configuração da vida do Dummy");
+        Undo.RecordObject(configuredFillImage, "Reaplicar preenchimento da barra do Dummy");
+        configuredSlider.fillRect = fillRect;
+        configuredSlider.minValue = 0f;
+        configuredSlider.maxValue = 1f;
+        configuredSlider.SetValueWithoutNotify(1f);
+        configuredSlider.interactable = false;
+        configuredSlider.direction = Slider.Direction.LeftToRight;
+        configuredHealthBar.slider = configuredSlider;
+        configuredHealthBar.health = health;
+        configuredHealthBar.faceCamera = true;
+        configuredFillImage.type = Image.Type.Filled;
+        configuredFillImage.fillMethod = Image.FillMethod.Horizontal;
+        configuredFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+        configuredFillImage.fillAmount = health.maxHealth > 0
+            ? Mathf.Clamp01((float)health.Current / health.maxHealth)
+            : 0f;
+        EditorUtility.SetDirty(configuredSlider);
+        EditorUtility.SetDirty(configuredHealthBar);
+        EditorUtility.SetDirty(configuredFillImage);
 
         EditorUtility.SetDirty(canvas);
         EditorUtility.SetDirty(canvasRect);

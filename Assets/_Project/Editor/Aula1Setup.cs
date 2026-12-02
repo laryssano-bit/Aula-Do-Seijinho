@@ -188,6 +188,84 @@ public static class Aula1Setup
         Debug.Log($"Bip configurado em '{selecionado.name}'.");
     }
 
+    [MenuItem("Bip_project/Aula 1/Assentar Bip no Greybox")]
+    private static void AssentarBipNoGreybox()
+    {
+        GameObject selecionado = Selection.activeGameObject;
+        if (selecionado == null || EditorUtility.IsPersistent(selecionado))
+        {
+            EditorUtility.DisplayDialog("Aula 1", "Selecione o Bip na Hierarchy.", "OK");
+            return;
+        }
+
+        Transform playerRoot = selecionado.transform;
+        CharacterController characterController = null;
+        while (playerRoot != null)
+        {
+            characterController = playerRoot.GetComponent<CharacterController>();
+            Behaviour movement = playerRoot.GetComponent("PlayerMovement") as Behaviour;
+            if (characterController != null && characterController.enabled &&
+                movement != null && movement.enabled)
+            {
+                break;
+            }
+
+            playerRoot = playerRoot.parent;
+        }
+
+        if (playerRoot == null || characterController == null)
+        {
+            EditorUtility.DisplayDialog(
+                "Aula 1",
+                "Não encontrei a raiz ativa do Bip com CharacterController. Selecione o personagem na Hierarchy.",
+                "OK");
+            return;
+        }
+
+        Bounds controllerBounds = characterController.bounds;
+        Ray ray = new Ray(
+            new Vector3(playerRoot.position.x, controllerBounds.max.y + 0.1f, playerRoot.position.z),
+            Vector3.down);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        bool encontrouPiso = false;
+        RaycastHit piso = default;
+
+        foreach (RaycastHit hit in hits)
+        {
+            Transform hitTransform = hit.collider.transform;
+            if (hitTransform == playerRoot || hitTransform.IsChildOf(playerRoot))
+            {
+                continue;
+            }
+
+            if (!encontrouPiso || hit.distance < piso.distance)
+            {
+                piso = hit;
+                encontrouPiso = true;
+            }
+        }
+
+        if (!encontrouPiso)
+        {
+            EditorUtility.DisplayDialog(
+                "Aula 1",
+                "Não encontrei um piso sólido abaixo do Bip. Verifique se o Greybox possui colliders ativos.",
+                "OK");
+            return;
+        }
+
+        float ajusteVertical = piso.point.y - controllerBounds.min.y;
+        Undo.RecordObject(playerRoot, "Assentar Bip no Greybox");
+        playerRoot.position += Vector3.up * ajusteVertical;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(playerRoot);
+        EditorUtility.SetDirty(playerRoot);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(playerRoot.gameObject.scene);
+
+        Debug.Log(
+            $"Bip assentado em {piso.collider.name}; ajuste vertical: {ajusteVertical:F3} m.",
+            playerRoot);
+    }
+
     [MenuItem("Bip_project/Aula 1/Criar Animator do Bip")]
     private static void CriarAnimatorDoBip()
     {
@@ -880,6 +958,12 @@ public static class Aula1Setup
         cameraSerialized.FindProperty("followDistance").floatValue = 6f;
         cameraSerialized.FindProperty("followHeight").floatValue = 2.8f;
         cameraSerialized.FindProperty("lookHeight").floatValue = 1.4f;
+        cameraSerialized.FindProperty("positionSmoothTime").floatValue = 0.12f;
+        cameraSerialized.FindProperty("directionSmoothTime").floatValue = 0.1f;
+        cameraSerialized.FindProperty("rotationSpeed").floatValue = 12f;
+        cameraSerialized.FindProperty("mouseSensitivity").floatValue = 0.12f;
+        cameraSerialized.FindProperty("minPitch").floatValue = -15f;
+        cameraSerialized.FindProperty("maxPitch").floatValue = 65f;
         cameraSerialized.ApplyModifiedProperties();
 
         Component movement = player.GetComponent("PlayerMovement");
