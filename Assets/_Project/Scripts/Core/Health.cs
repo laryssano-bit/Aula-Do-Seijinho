@@ -6,6 +6,7 @@ public class Health : MonoBehaviour
     [Header("Vida")]
     public int maxHealth = 100;
     public bool invulnerable;
+    public float damageMultiplier = 1f;
 
     private int current;
     private bool initialized;
@@ -32,6 +33,12 @@ public class Health : MonoBehaviour
     public void TakeDamage(int amount)
     {
         if (invulnerable || Current <= 0 || amount <= 0)
+        {
+            return;
+        }
+
+        amount = Mathf.RoundToInt(amount * damageMultiplier);
+        if (amount <= 0)
         {
             return;
         }

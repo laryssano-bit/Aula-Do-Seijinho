@@ -2,6 +2,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using System.Collections.Generic;
+using Unity.Cinemachine;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,6 +26,257 @@ public static class Aula2Setup
     private const string SentinelStaticModelPath = "Assets/_Project/Art/Enemies/Sentinela_Rubro/Meshy_AI_Evil_Chibi_Robot_20261127_character_unity_humanoid.fbx";
     private const string EmperorModelPath = "Assets/_Project/Art/Enemies/Imperador_Rubro/Meshy_AI_Chibi_Big_Boss_Robot_20261127_animated_unity_humanoid_Running.fbx";
     private const string BipAttackClipPath = "Assets/_Project/Art/Characters/Animations/Bip_Attack.anim";
+
+    [MenuItem("Bip_project/Aula 2/Montar Mira")]
+    private static void MontarMira()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("Aula 2", "Pare o Play Mode antes de montar a mira.", "OK");
+            return;
+        }
+
+        UnityEngine.SceneManagement.Scene scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (!scene.IsValid() || !scene.isLoaded)
+        {
+            EditorUtility.DisplayDialog("Aula 2", "Abra a cena do jogo antes de montar a mira.", "OK");
+            return;
+        }
+
+        PlayerMovement bipMovement = EncontrarMovimentoDoBip(out _);
+        Animator animator = bipMovement != null
+            ? bipMovement.animator != null
+                ? bipMovement.animator
+                : bipMovement.GetComponentInChildren<Animator>(true)
+            : null;
+        Camera outputCamera = EncontrarCameraPrincipal(scene);
+        GameObject pulsePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LightPulsePrefabPath);
+        int enemyLayer = GarantirLayerEnemy();
+
+        if (bipMovement == null || animator == null || outputCamera == null ||
+            pulsePrefab == null || enemyLayer < 0)
+        {
+            Debug.LogError(
+                "Montar Mira requer o Bip com PlayerMovement e Animator, uma Main Camera, " +
+                $"a layer Enemy e o prefab {LightPulsePrefabPath}.");
+            EditorUtility.DisplayDialog(
+                "Aula 2",
+                "Verifique o Bip (PlayerMovement e Animator), a Main Camera, a layer Enemy " +
+                "e o prefab do LightPulse.",
+                "OK");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Montar mira do Bip");
+        int undoGroup = Undo.GetCurrentGroup();
+        Transform playerRoot = bipMovement.transform;
+
+        Transform cameraTarget = EncontrarObjetoFilho(playerRoot, "CameraTarget")?.transform;
+        if (cameraTarget == null)
+        {
+            GameObject targetObject = new GameObject("CameraTarget");
+            Undo.RegisterCreatedObjectUndo(targetObject, "Criar CameraTarget do Bip");
+            Undo.SetTransformParent(targetObject.transform, playerRoot, "Adicionar CameraTarget ao Bip");
+            cameraTarget = targetObject.transform;
+        }
+        else if (cameraTarget.parent != playerRoot)
+        {
+            Undo.SetTransformParent(cameraTarget, playerRoot, "Mover CameraTarget para o Bip");
+        }
+
+        Undo.RecordObject(cameraTarget, "Posicionar CameraTarget do Bip");
+        cameraTarget.localPosition = new Vector3(0f, 1.5f, 0f);
+        cameraTarget.localRotation = Quaternion.identity;
+
+        Transform hitPoint = EncontrarObjetoFilho(playerRoot, "HitPoint")?.transform
+            ?? EncontrarOuCriarPonto(playerRoot, "HitPoint");
+        Transform firePoint = EncontrarObjetoFilho(playerRoot, "FirePoint")?.transform
+            ?? EncontrarOuCriarPonto(playerRoot, "FirePoint");
+
+        GameObject aimCameraObject = EncontrarObjetoNaCena(scene, "AimCamera");
+        if (aimCameraObject == null)
+        {
+            aimCameraObject = new GameObject("AimCamera");
+            Undo.RegisterCreatedObjectUndo(aimCameraObject, "Criar AimCamera");
+            EditorSceneManager.MoveGameObjectToScene(aimCameraObject, scene);
+        }
+        else if (!aimCameraObject.activeSelf)
+        {
+            Undo.RegisterCompleteObjectUndo(aimCameraObject, "Ativar objeto AimCamera");
+            aimCameraObject.SetActive(true);
+        }
+
+        CinemachineCamera aimCamera = aimCameraObject.GetComponent<CinemachineCamera>();
+        if (aimCamera == null)
+        {
+            aimCamera = Undo.AddComponent<CinemachineCamera>(aimCameraObject);
+        }
+        else
+        {
+            Undo.RecordObject(aimCamera, "Configurar AimCamera");
+        }
+
+        CinemachineThirdPersonFollow thirdPersonFollow =
+            aimCameraObject.GetComponent<CinemachineThirdPersonFollow>();
+        if (thirdPersonFollow == null)
+        {
+            thirdPersonFollow = Undo.AddComponent<CinemachineThirdPersonFollow>(aimCameraObject);
+        }
+        else
+        {
+            Undo.RecordObject(thirdPersonFollow, "Configurar seguimento da AimCamera");
+        }
+
+        aimCamera.Follow = cameraTarget;
+        aimCamera.LookAt = cameraTarget;
+        aimCamera.Priority = 20;
+        aimCamera.enabled = false;
+        thirdPersonFollow.ShoulderOffset = new Vector3(0.6f, 0f, 0f);
+        thirdPersonFollow.CameraDistance = 2f;
+
+        CinemachineBrain brain = outputCamera.GetComponent<CinemachineBrain>();
+        if (brain == null)
+        {
+            brain = Undo.AddComponent<CinemachineBrain>(outputCamera.gameObject);
+        }
+
+        CinemachineInputAxisController freeLookInput =
+            outputCamera.GetComponent<CinemachineInputAxisController>();
+        if (freeLookInput == null)
+        {
+            freeLookInput = Undo.AddComponent<CinemachineInputAxisController>(outputCamera.gameObject);
+        }
+
+        Canvas canvas = EncontrarCanvas(scene);
+        if (canvas == null)
+        {
+            GameObject canvasObject = new GameObject(
+                "Canvas",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(GraphicRaycaster));
+            Undo.RegisterCreatedObjectUndo(canvasObject, "Criar Canvas da mira");
+            EditorSceneManager.MoveGameObjectToScene(canvasObject, scene);
+            canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        }
+
+        GameObject crosshairObject = EncontrarObjetoFilho(canvas.transform, "Crosshair");
+        if (crosshairObject == null)
+        {
+            crosshairObject = new GameObject("Crosshair", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            Undo.RegisterCreatedObjectUndo(crosshairObject, "Criar Crosshair");
+            Undo.SetTransformParent(crosshairObject.transform, canvas.transform, "Adicionar Crosshair ao Canvas");
+        }
+
+        RectTransform crosshairRect = crosshairObject.GetComponent<RectTransform>();
+        Undo.RecordObject(crosshairRect, "Configurar posição do Crosshair");
+        crosshairRect.anchorMin = new Vector2(0.5f, 0.5f);
+        crosshairRect.anchorMax = new Vector2(0.5f, 0.5f);
+        crosshairRect.pivot = new Vector2(0.5f, 0.5f);
+        crosshairRect.anchoredPosition = Vector2.zero;
+        crosshairRect.sizeDelta = new Vector2(8f, 8f);
+
+        Image crosshairImage = crosshairObject.GetComponent<Image>();
+        if (crosshairImage == null)
+        {
+            crosshairImage = Undo.AddComponent<Image>(crosshairObject);
+        }
+
+        Undo.RecordObject(crosshairImage, "Configurar imagem do Crosshair");
+        crosshairImage.color = Color.white;
+        crosshairImage.raycastTarget = false;
+        Undo.RegisterFullObjectHierarchyUndo(crosshairObject, "Desativar Crosshair");
+        crosshairObject.SetActive(false);
+
+        PlayerAimCombat aimCombat = animator.GetComponent<PlayerAimCombat>();
+        if (aimCombat == null)
+        {
+            aimCombat = Undo.AddComponent<PlayerAimCombat>(animator.gameObject);
+        }
+        else
+        {
+            Undo.RecordObject(aimCombat, "Configurar combate com mira do Bip");
+        }
+
+        foreach (PlayerCombat oldCombat in playerRoot.GetComponentsInChildren<PlayerCombat>(true))
+        {
+            Undo.DestroyObjectImmediate(oldCombat);
+        }
+
+        aimCombat.animator = animator;
+        aimCombat.ownerRoot = playerRoot;
+        aimCombat.cameraTarget = cameraTarget;
+        aimCombat.hitPoint = hitPoint;
+        aimCombat.firePoint = firePoint;
+        aimCombat.lightPulsePrefab = pulsePrefab;
+        aimCombat.aimCamera = outputCamera;
+        aimCombat.aimCameraRig = aimCamera;
+        aimCombat.crosshair = crosshairObject;
+        aimCombat.freeLookInput = freeLookInput;
+        aimCombat.freeLookFollow = outputCamera.GetComponent<PlayerCameraFollow>();
+        aimCombat.enemyLayer = 1 << enemyLayer;
+        aimCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
+        aimCombat.meleeDamage = 20;
+        aimCombat.pulseCooldown = 1f;
+        aimCombat.pulseSpeed = 18f;
+
+        EditorUtility.SetDirty(aimCamera);
+        EditorUtility.SetDirty(thirdPersonFollow);
+        EditorUtility.SetDirty(freeLookInput);
+        EditorUtility.SetDirty(crosshairImage);
+        EditorUtility.SetDirty(aimCombat);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(aimCombat);
+        EditorUtility.SetDirty(bipMovement);
+
+        Undo.CollapseUndoOperations(undoGroup);
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = animator.gameObject;
+        Debug.Log("Mira do Bip preparada: botão direito ativa AimCamera e Crosshair.", aimCombat);
+    }
+
+    private static Camera EncontrarCameraPrincipal(UnityEngine.SceneManagement.Scene scene)
+    {
+        Camera mainCamera = Camera.main;
+        if (mainCamera != null && mainCamera.gameObject.scene == scene)
+        {
+            return mainCamera;
+        }
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Camera camera in root.GetComponentsInChildren<Camera>(true))
+            {
+                if (camera.CompareTag("MainCamera"))
+                {
+                    return camera;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static Canvas EncontrarCanvas(UnityEngine.SceneManagement.Scene scene)
+    {
+        GameObject namedCanvas = EncontrarObjetoNaCena(scene, CanvasName);
+        Canvas canvas = namedCanvas != null ? namedCanvas.GetComponent<Canvas>() : null;
+        if (canvas != null)
+        {
+            return canvas;
+        }
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Canvas sceneCanvas in root.GetComponentsInChildren<Canvas>(true))
+            {
+                return sceneCanvas;
+            }
+        }
+
+        return null;
+    }
 
     [MenuItem("Bip_project/Aula 2/Preparar Combate")]
     private static void PrepararCombate()

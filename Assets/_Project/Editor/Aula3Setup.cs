@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditorInternal;
@@ -299,12 +300,17 @@ public static class Aula3Setup
         {
             playerCombat = player.GetComponentInChildren<PlayerCombat>(true);
         }
+        PlayerAimCombat playerAimCombat = player.GetComponent<PlayerAimCombat>();
+        if (playerAimCombat == null)
+        {
+            playerAimCombat = player.GetComponentInChildren<PlayerAimCombat>(true);
+        }
 
-        if (playerCombat == null)
+        if (playerCombat == null && playerAimCombat == null)
         {
             Debug.LogError(
-                "O Bip precisa de PlayerCombat para usar a hitbox de ataque existente. " +
-                "Execute Bip_project > Aula 2 > Preparar Combate.",
+                "O Bip precisa de PlayerCombat ou PlayerAimCombat para usar a hitbox de ataque existente. " +
+                "Execute Bip_project > Aula 2 > Preparar Combate ou Montar Mira.",
                 player);
             return;
         }
@@ -352,17 +358,35 @@ public static class Aula3Setup
         PrefabUtility.RecordPrefabInstancePropertyModifications(playerHealth);
         PrefabUtility.RecordPrefabInstancePropertyModifications(respawn);
 
-        Undo.RecordObject(playerCombat, "Configurar hitbox do Bip");
-        playerCombat.ownerRoot = player.transform;
-        if (playerCombat.hitPoint == null)
+        if (playerCombat != null)
         {
-            playerCombat.hitPoint = EncontrarOuCriarPontoHitbox(player.transform, "HitPoint");
-            playerCombat.hitPoint.localPosition = new Vector3(0f, 1f, 1f);
+            Undo.RecordObject(playerCombat, "Configurar hitbox do Bip");
+            playerCombat.ownerRoot = player.transform;
+            if (playerCombat.hitPoint == null)
+            {
+                playerCombat.hitPoint = EncontrarOuCriarPontoHitbox(player.transform, "HitPoint");
+                playerCombat.hitPoint.localPosition = new Vector3(0f, 1f, 1f);
+            }
+
+            playerCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
+            EditorUtility.SetDirty(playerCombat);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(playerCombat);
         }
 
-        playerCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
-        EditorUtility.SetDirty(playerCombat);
-        PrefabUtility.RecordPrefabInstancePropertyModifications(playerCombat);
+        if (playerAimCombat != null)
+        {
+            Undo.RecordObject(playerAimCombat, "Configurar hitbox do Bip");
+            playerAimCombat.ownerRoot = player.transform;
+            if (playerAimCombat.hitPoint == null)
+            {
+                playerAimCombat.hitPoint = EncontrarOuCriarPontoHitbox(player.transform, "HitPoint");
+                playerAimCombat.hitPoint.localPosition = new Vector3(0f, 1f, 1f);
+            }
+
+            playerAimCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
+            EditorUtility.SetDirty(playerAimCombat);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(playerAimCombat);
+        }
 
         int configuredSentinels = 0;
         foreach (GameObject sentinel in sentinels)
@@ -431,6 +455,63 @@ public static class Aula3Setup
 
     [MenuItem("Bip_project/Aula 3/Configurar Hitboxes e Respawn", true)]
     private static bool ValidarConfigurarHitboxesERespawn()
+    {
+        return !EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+
+    [MenuItem("Bip_project/Aula 3/Criar e Ativar Hitboxes das Sentinelas")]
+    private static void CriarEAtivarHitboxesDasSentinelas()
+    {
+        if (!PodeEditarCena())
+        {
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || !scene.isLoaded)
+        {
+            Debug.LogError("Abra uma cena antes de criar as hitboxes das sentinelas.");
+            return;
+        }
+
+        List<GameObject> sentinels = new List<GameObject>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Transform item in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (item.name.StartsWith("Sentinela_", StringComparison.Ordinal))
+                {
+                    sentinels.Add(item.gameObject);
+                }
+            }
+        }
+
+        if (sentinels.Count == 0)
+        {
+            Debug.LogError("Não encontrei objetos Sentinela_* na cena ativa.");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Criar e ativar hitboxes das sentinelas");
+        int undoGroup = Undo.GetCurrentGroup();
+        foreach (GameObject sentinel in sentinels)
+        {
+            if (!ConfigurarHitboxCorporalSentinela(sentinel))
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                return;
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Undo.CollapseUndoOperations(undoGroup);
+        Debug.Log(
+            $"Hitboxes corporais criadas e ativadas para {sentinels.Count} sentinelas.",
+            sentinels[0]);
+    }
+
+    [MenuItem("Bip_project/Aula 3/Criar e Ativar Hitboxes das Sentinelas", true)]
+    private static bool ValidarCriarEAtivarHitboxesDasSentinelas()
     {
         return !EditorApplication.isPlayingOrWillChangePlaymode;
     }

@@ -48,6 +48,7 @@ public class GuardAI : MonoBehaviour
     public float chaseLostTime = 4f;
 
     private Transform[] waypoints;
+    private NavMeshPath patrolPath;
     private int currentWaypointIndex;
     private GuardState currentState = GuardState.Patrol;
     private Vector3 lastSeenPosition;
@@ -58,9 +59,23 @@ public class GuardAI : MonoBehaviour
     private float nextPathRetryTime;
     private bool destinationRequested;
     private bool reportedPathFailure;
+    private bool reportedUnreachablePatrolRoute;
+    private string motivoSemVisao = string.Empty;
+    private float proximoLogDeCombate;
+    private Health playerHealth;
+    private SentinelAttackAnimation attackAnimation;
+    private float pendingHitTime = -1f;
+    private RuntimeAnimatorController animatorSpeedChecked;
+    private bool animatorHasSpeed;
+
+    [Header("Diagnóstico")]
+    [Tooltip("Escreve no Console por que o golpe não sai. Desligue quando o combate estiver ok.")]
+    public bool debugCombate = true;
 
     private void Awake()
     {
+        patrolPath = new NavMeshPath();
+
         if (agent == null)
         {
             agent = GetComponent<NavMeshAgent>();
@@ -80,11 +95,23 @@ public class GuardAI : MonoBehaviour
             }
         }
 
+        player = ResolverRaizDoBip(player);
         if (player == null)
         {
             Debug.LogError("GuardAI não encontrou o Bip. Configure a referência Player ou a tag Player.", this);
             enabled = false;
             return;
+        }
+
+        playerHealth = EncontrarHealthDoBip(player);
+        if (debugCombate)
+        {
+            Debug.Log(
+                $"[GuardAI] {name} mira em '{CaminhoNaHierarquia(player)}' " +
+                $"(Health em '{(playerHealth != null ? CaminhoNaHierarquia(playerHealth.transform) : "AUSENTE")}'" +
+                $"{(playerHealth != null && playerHealth.invulnerable ? ", INVULNERÁVEL" : string.Empty)}, " +
+                $"máscara do golpe: {attackHitboxMask.value}).",
+                this);
         }
 
         if (patrolRoute == null || patrolRoute.childCount == 0)
@@ -98,6 +125,12 @@ public class GuardAI : MonoBehaviour
         for (int i = 0; i < waypoints.Length; i++)
         {
             waypoints[i] = patrolRoute.GetChild(i);
+        }
+
+        attackAnimation = GetComponent<SentinelAttackAnimation>();
+        if (attackAnimation == null)
+        {
+            attackAnimation = gameObject.AddComponent<SentinelAttackAnimation>();
         }
 
         WaypointPatrol oldPatrol = GetComponent<WaypointPatrol>();
@@ -145,8 +178,9 @@ public class GuardAI : MonoBehaviour
             return;
         }
 
+        NavMeshQueryFilter navMeshFilter = CriarFiltroNavMesh();
         if (!agent.isOnNavMesh &&
-            NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 2f, agent.areaMask))
+            NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 2f, navMeshFilter))
         {
             agent.Warp(hit.position);
         }
@@ -167,7 +201,7 @@ public class GuardAI : MonoBehaviour
         else
         {
             Debug.Log($"{name}: inicial -> Patrol", this);
-            SetDestination(waypoints[currentWaypointIndex].position);
+            SetReachablePatrolWaypoint();
         }
     }
 
@@ -197,7 +231,7 @@ public class GuardAI : MonoBehaviour
                 AtualizarPerseguicao(seesPlayer);
                 break;
             case GuardState.Attack:
-                AtualizarAtaque();
+                AtualizarAtaque(seesPlayer);
                 break;
             case GuardState.Return:
                 AtualizarRetorno(seesPlayer);
@@ -223,11 +257,11 @@ public class GuardAI : MonoBehaviour
         if (ChegouAoDestino(waypointPosition))
         {
             currentWaypointIndex = (currentWaypointIndex + 1) % waypoints.Length;
-            SetDestination(waypoints[currentWaypointIndex].position);
+            SetReachablePatrolWaypoint();
         }
         else if (!destinationRequested || CaminhoPrecisaDeNovaTentativa())
         {
-            SetDestination(waypointPosition);
+            SetReachablePatrolWaypoint();
         }
     }
 
@@ -258,10 +292,16 @@ public class GuardAI : MonoBehaviour
         agent.speed = chaseSpeed;
         VirarNaDirecaoDoMovimento();
 
-        if (seesPlayer && Vector3.Distance(transform.position, player.position) <= attackRange)
+        float chaseDistance = Vector3.Distance(transform.position, player.position);
+        if (seesPlayer && chaseDistance <= attackRange)
         {
             ChangeState(GuardState.Attack);
             return;
+        }
+
+        if (!seesPlayer && chaseDistance <= attackRange)
+        {
+            LogCombate($"está a {chaseDistance:F2} m do Bip, mas não o vê: {motivoSemVisao}");
         }
 
         if (!seesPlayer && Time.time - lastSeenTime >= chaseLostTime)
@@ -288,10 +328,18 @@ public class GuardAI : MonoBehaviour
         }
     }
 
-    private void AtualizarAtaque()
+    private void AtualizarAtaque(bool seesPlayer)
     {
+        // O dano sai no impacto da animação; a caixa de ataque decide se acertou,
+        // então o Bip pode desviar durante a preparação.
+        if (pendingHitTime >= 0f && Time.time >= pendingHitTime)
+        {
+            pendingHitTime = -1f;
+            AplicarDanoAoBip();
+        }
+
         float distance = Vector3.Distance(transform.position, player.position);
-        if (distance > attackExitRange)
+        if (distance > attackExitRange && pendingHitTime < 0f)
         {
             ChangeState(GuardState.Chase);
             return;
@@ -300,10 +348,23 @@ public class GuardAI : MonoBehaviour
         agent.isStopped = true;
         VirarPara(player.position);
 
-        if (distance <= attackRange && Time.time >= nextAttackTime)
+        // Só golpeia depois de virar para o Bip, para não gastar o golpe de costas.
+        if (distance <= attackRange && Time.time >= nextAttackTime && EstaVoltadaParaOBip(45f))
         {
-            AplicarDanoAoBip();
             nextAttackTime = Time.time + attackInterval;
+            if (attackAnimation != null)
+            {
+                attackAnimation.Play();
+                pendingHitTime = Time.time + attackAnimation.ImpactDelay;
+            }
+            else
+            {
+                AplicarDanoAoBip();
+            }
+        }
+        else if (distance > attackRange)
+        {
+            LogCombate($"em Attack, mas o Bip está a {distance:F2} m (alcance {attackRange:F2} m).");
         }
     }
 
@@ -314,15 +375,58 @@ public class GuardAI : MonoBehaviour
             return;
         }
 
-        Health playerHealth = player.GetComponentInParent<Health>();
         if (playerHealth == null)
         {
-            playerHealth = player.GetComponentInChildren<Health>(true);
+            playerHealth = EncontrarHealthDoBip(player);
         }
 
         if (playerHealth == null)
         {
             Debug.LogError("O Bip precisa de Health para receber dano do GuardAI.", player);
+            return;
+        }
+
+        // O golpe acerta se a caixa de ataque (gizmo vermelho) tocar qualquer
+        // colisor do Bip: o CharacterController da raiz ou a Hitbox trigger.
+        Vector3 hitboxSize = new Vector3(
+            Mathf.Max(0.1f, attackHitboxSize.x),
+            Mathf.Max(0.1f, attackHitboxSize.y),
+            Mathf.Max(0.1f, attackHitboxSize.z));
+        Collider[] hits = Physics.OverlapBox(
+            transform.TransformPoint(attackHitboxOffset),
+            hitboxSize * 0.5f,
+            transform.rotation,
+            attackHitboxMask,
+            QueryTriggerInteraction.Collide);
+
+        bool hitPlayer = false;
+        foreach (Collider hit in hits)
+        {
+            if (PertenceAoBip(hit.transform))
+            {
+                hitPlayer = true;
+                break;
+            }
+        }
+
+        if (!hitPlayer)
+        {
+            if (debugCombate)
+            {
+                var nomes = new System.Text.StringBuilder();
+                foreach (Collider hit in hits)
+                {
+                    nomes.Append(hit.name).Append(" (layer ")
+                        .Append(LayerMask.LayerToName(hit.gameObject.layer)).Append("), ");
+                }
+
+                Debug.Log(
+                    $"[GuardAI] {name} golpeou e errou. A caixa de ataque tocou: " +
+                    $"{(nomes.Length > 0 ? nomes.ToString() : "nada")} " +
+                    $"Bip a {Vector3.Distance(transform.position, player.position):F2} m.",
+                    this);
+            }
+
             return;
         }
 
@@ -334,6 +438,51 @@ public class GuardAI : MonoBehaviour
                 $"{name} atingiu {player.name}: vida {healthBefore} -> {playerHealth.Current}.",
                 this);
         }
+        else if (debugCombate)
+        {
+            Debug.Log(
+                $"[GuardAI] {name} acertou o Bip, mas a vida não caiu " +
+                $"(vida {healthBefore}, invulnerável={playerHealth.invulnerable}, " +
+                $"multiplicador={playerHealth.damageMultiplier}).",
+                this);
+        }
+    }
+
+    private static Transform ResolverRaizDoBip(Transform candidate)
+    {
+        return BipLocator.FindRoot(candidate);
+    }
+
+    private static Health EncontrarHealthDoBip(Transform bipRoot)
+    {
+        return BipLocator.FindHealth(bipRoot);
+    }
+
+    private bool PertenceAoBip(Transform target)
+    {
+        return target == player || target.IsChildOf(player);
+    }
+
+    private void LogCombate(string mensagem)
+    {
+        if (!debugCombate || Time.time < proximoLogDeCombate)
+        {
+            return;
+        }
+
+        proximoLogDeCombate = Time.time + 1f;
+        Debug.Log($"[GuardAI] {name} {mensagem}", this);
+    }
+
+    private static string CaminhoNaHierarquia(Transform target)
+    {
+        string path = target.name;
+        for (Transform current = target.parent; current != null; current = current.parent)
+        {
+            path = current.name + "/" + path;
+        }
+
+        return path;
     }
 
     private void AtualizarRetorno(bool seesPlayer)
@@ -356,8 +505,77 @@ public class GuardAI : MonoBehaviour
 
         if (!destinationRequested || CaminhoPrecisaDeNovaTentativa())
         {
-            SetDestination(waypoints[currentWaypointIndex].position);
+            SetReachablePatrolWaypoint();
         }
+    }
+
+    private void SetReachablePatrolWaypoint()
+    {
+        if (Time.time < nextPathRetryTime)
+        {
+            return;
+        }
+
+        int firstUnreachableIndex = -1;
+        NavMeshQueryFilter navMeshFilter = CriarFiltroNavMesh();
+        for (int offset = 0; offset < waypoints.Length; offset++)
+        {
+            int candidateIndex = (currentWaypointIndex + offset) % waypoints.Length;
+            Vector3 candidate = waypoints[candidateIndex].position;
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2f, navMeshFilter))
+            {
+                if (firstUnreachableIndex < 0)
+                {
+                    firstUnreachableIndex = candidateIndex;
+                }
+
+                continue;
+            }
+
+            if (Vector3.Distance(agent.nextPosition, hit.position) <=
+                Mathf.Max(agent.stoppingDistance, waypointTolerance))
+            {
+                currentWaypointIndex = candidateIndex;
+                destinationRequested = false;
+                requestedDestination = hit.position;
+                return;
+            }
+
+            if (!NavMesh.CalculatePath(agent.nextPosition, hit.position, navMeshFilter, patrolPath) ||
+                patrolPath.status != NavMeshPathStatus.PathComplete)
+            {
+                if (firstUnreachableIndex < 0)
+                {
+                    firstUnreachableIndex = candidateIndex;
+                }
+
+                continue;
+            }
+
+            if (firstUnreachableIndex >= 0 && !reportedUnreachablePatrolRoute)
+            {
+                Transform unreachableWaypoint = waypoints[firstUnreachableIndex];
+                Debug.LogWarning(
+                    $"{name} vai ignorar o waypoint {unreachableWaypoint.name}: não há caminho completo no NavMesh atual.",
+                    unreachableWaypoint);
+                reportedUnreachablePatrolRoute = true;
+            }
+
+            currentWaypointIndex = candidateIndex;
+            SetDestination(hit.position);
+            return;
+        }
+
+        if (!reportedUnreachablePatrolRoute)
+        {
+            Debug.LogWarning(
+                $"Nenhum waypoint da rota de patrulha de {name} está alcançável pelo NavMesh atual.",
+                this);
+            reportedUnreachablePatrolRoute = true;
+        }
+
+        destinationRequested = false;
+        nextPathRetryTime = Time.time + 0.5f;
     }
 
     private void ChangeState(GuardState next)
@@ -388,6 +606,7 @@ public class GuardAI : MonoBehaviour
             case GuardState.Attack:
                 agent.isStopped = true;
                 nextAttackTime = Time.time;
+                pendingHitTime = -1f;
                 break;
             case GuardState.Return:
                 agent.isStopped = false;
@@ -417,12 +636,25 @@ public class GuardAI : MonoBehaviour
         float distance = direction.magnitude;
         if (distance > viewDistance || distance <= Mathf.Epsilon)
         {
+            motivoSemVisao = $"fora da distância de visão ({distance:F2} m)";
             return false;
         }
 
+        // Cone de visão no plano horizontal: com o ângulo em 3D, um Bip baixo
+        // saía do cone quando a sentinela chegava perto e ela nunca atacava.
+        // Dentro do alcance do golpe o cone não vale: ela percebe o Bip ao lado
+        // (ao perseguir ela olha para onde anda, não para o Bip).
         float halfAngle = viewAngle * 0.5f;
-        if (Vector3.Angle(transform.forward, direction) > halfAngle)
+        Vector3 flatDirection = new Vector3(direction.x, 0f, direction.z);
+        Vector3 flatForward = new Vector3(transform.forward.x, 0f, transform.forward.z);
+        Vector3 flatToPlayer = player.position - transform.position;
+        flatToPlayer.y = 0f;
+        bool dentroDoAlcance = flatToPlayer.magnitude <= attackRange;
+        if (!dentroDoAlcance &&
+            flatDirection.sqrMagnitude > 0.0001f &&
+            Vector3.Angle(flatForward, flatDirection) > halfAngle)
         {
+            motivoSemVisao = $"fora do cone ({Vector3.Angle(flatForward, flatDirection):F0}° > {halfAngle:F0}°)";
             return false;
         }
 
@@ -453,6 +685,7 @@ public class GuardAI : MonoBehaviour
                 continue;
             }
 
+            motivoSemVisao = $"obstáculo '{hit.collider.name}' entre os olhos e o Bip";
             return true;
         }
 
@@ -479,7 +712,8 @@ public class GuardAI : MonoBehaviour
             return;
         }
 
-        if (!NavMesh.SamplePosition(destination, out NavMeshHit hit, 2f, agent.areaMask))
+        NavMeshQueryFilter navMeshFilter = CriarFiltroNavMesh();
+        if (!NavMesh.SamplePosition(destination, out NavMeshHit hit, 2f, navMeshFilter))
         {
             if (!reportedPathFailure)
             {
@@ -510,7 +744,7 @@ public class GuardAI : MonoBehaviour
             {
                 string pathStatus = agent.hasPath ? agent.pathStatus.ToString() : "sem caminho";
                 Debug.LogWarning(
-                    $"{name} não alcança {destination} ({pathStatus}); tentando novamente.",
+                    $"{name} não alcança {hit.position} ({pathStatus}); tentando novamente.",
                     this);
                 reportedPathFailure = true;
             }
@@ -542,6 +776,15 @@ public class GuardAI : MonoBehaviour
     {
         return !agent.pathPending &&
                (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete);
+    }
+
+    private NavMeshQueryFilter CriarFiltroNavMesh()
+    {
+        return new NavMeshQueryFilter
+        {
+            agentTypeID = agent.agentTypeID,
+            areaMask = agent.areaMask
+        };
     }
 
     private bool ChegouAoDestino(Vector3 destination)
@@ -576,6 +819,20 @@ public class GuardAI : MonoBehaviour
             rotationSpeed * Time.deltaTime);
     }
 
+    private bool EstaVoltadaParaOBip(float maxAngle)
+    {
+        Vector3 direction = player.position - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f)
+        {
+            return true;
+        }
+
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        return Vector3.Angle(forward, direction) <= maxAngle;
+    }
+
     private void VirarNaDirecaoDoMovimento()
     {
         Vector3 direction = agent.desiredVelocity;
@@ -594,7 +851,9 @@ public class GuardAI : MonoBehaviour
 
     private void AtualizarAnimacao()
     {
-        if (animator == null)
+        // Sem controller (o FBX da sentinela não tem um), SetFloat gera um aviso
+        // por quadro no Console e esconde as mensagens de combate.
+        if (animator == null || animator.runtimeAnimatorController == null || !AnimatorTemSpeed())
         {
             return;
         }
@@ -602,6 +861,25 @@ public class GuardAI : MonoBehaviour
         Vector3 velocity = agent.velocity;
         velocity.y = 0f;
         animator.SetFloat("Speed", velocity.magnitude);
+    }
+
+    private bool AnimatorTemSpeed()
+    {
+        if (animatorSpeedChecked != animator.runtimeAnimatorController)
+        {
+            animatorSpeedChecked = animator.runtimeAnimatorController;
+            animatorHasSpeed = false;
+            foreach (AnimatorControllerParameter parameter in animator.parameters)
+            {
+                if (parameter.name == "Speed" && parameter.type == AnimatorControllerParameterType.Float)
+                {
+                    animatorHasSpeed = true;
+                    break;
+                }
+            }
+        }
+
+        return animatorHasSpeed;
     }
 
     private void OnDrawGizmosSelected()

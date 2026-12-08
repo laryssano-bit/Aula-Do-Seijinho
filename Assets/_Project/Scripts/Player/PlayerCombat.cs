@@ -36,7 +36,7 @@ public class PlayerCombat : MonoBehaviour
 
         if (animator == null)
         {
-            animator = GetComponent<Animator>();
+            animator = EncontrarAnimatorDeAtaque();
         }
 
         if (ownerRoot == null)
@@ -110,6 +110,23 @@ public class PlayerCombat : MonoBehaviour
         }
     }
 
+    private Animator EncontrarAnimatorDeAtaque()
+    {
+        Animator[] animators = GetComponentsInChildren<Animator>(true);
+        foreach (Animator candidate in animators)
+        {
+            foreach (AnimatorControllerParameter parameter in candidate.parameters)
+            {
+                if (parameter.name == "Attack" && parameter.type == AnimatorControllerParameterType.Trigger)
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return animators.Length > 0 ? animators[0] : null;
+    }
+
     public void DealMeleeDamage()
     {
         if (hitPoint == null)
@@ -127,7 +144,7 @@ public class PlayerCombat : MonoBehaviour
             hitboxSize * 0.5f,
             hitPoint.rotation,
             enemyLayer,
-            QueryTriggerInteraction.Ignore);
+            QueryTriggerInteraction.Collide);
         damagedHealth.Clear();
 
         foreach (Collider hit in hits)
@@ -206,7 +223,7 @@ public class PlayerCombat : MonoBehaviour
 
         pulse.SetOwner(ownerRoot);
         pulseObject.transform.rotation = Quaternion.LookRotation(shotDirection.normalized, Vector3.up);
-        pulse.SetAimTarget(aimedHealth, aimPoint, shotDirection.normalized);
+        pulse.SetAimTarget(aimedHealth);
         body.linearVelocity = shotDirection.normalized * pulseSpeed;
         nextPulseTime = Time.time + pulseCooldown;
     }

@@ -6,14 +6,14 @@ public class LightPulse : MonoBehaviour
     public int damage = 15;
     public float lifetime = 3f;
 
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
     private Transform owner;
     private SphereCollider projectileCollider;
     private Vector3 previousPosition;
     private readonly RaycastHit[] sweepHits = new RaycastHit[16];
     private Health aimTarget;
-    private Vector3 launchPosition;
-    private Vector3 launchDirection;
-    private float aimTargetDistance;
     private bool consumed;
 
     private void Awake()
@@ -25,9 +25,7 @@ public class LightPulse : MonoBehaviour
             enabled = false;
             return;
         }
-
         previousPosition = transform.position;
-        launchPosition = transform.position;
         Destroy(gameObject, lifetime);
     }
 
@@ -59,12 +57,17 @@ public class LightPulse : MonoBehaviour
             for (int i = 0; i < hitCount; i++)
             {
                 Collider hitCollider = sweepHits[i].collider;
-                if (hitCollider == null || IsPlayer(hitCollider.transform))
+                if (hitCollider == null || IsOwner(hitCollider.transform))
                 {
                     continue;
                 }
 
                 Health health = hitCollider.GetComponentInParent<Health>();
+                if (health != aimTarget && IsPlayer(hitCollider.transform))
+                {
+                    continue;
+                }
+
                 if (health == null && (hitCollider.isTrigger || IsEnemy(hitCollider.transform)))
                 {
                     continue;
@@ -83,18 +86,6 @@ public class LightPulse : MonoBehaviour
             }
         }
 
-        if (!consumed && aimTarget != null)
-        {
-            float travelledDistance = Vector3.Dot(
-                currentPosition - launchPosition,
-                launchDirection);
-            float impactDistance = Mathf.Max(0f, aimTargetDistance - projectileCollider.bounds.extents.magnitude);
-            if (travelledDistance >= impactDistance)
-            {
-                TryImpact(aimTarget);
-            }
-        }
-
         previousPosition = currentPosition;
     }
 
@@ -103,12 +94,46 @@ public class LightPulse : MonoBehaviour
         owner = projectileOwner;
     }
 
-    public void SetAimTarget(Health target, Vector3 aimPoint, Vector3 direction)
+    public void SetAimTarget(Health target)
     {
         aimTarget = target;
-        launchPosition = transform.position;
-        launchDirection = direction.normalized;
-        aimTargetDistance = Mathf.Max(0f, Vector3.Dot(aimPoint - launchPosition, launchDirection));
+    }
+
+    public void SetProjectileColor(Color color)
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+        MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
+
+        foreach (Renderer projectileRenderer in renderers)
+        {
+            Material[] materials = projectileRenderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null)
+                {
+                    continue;
+                }
+
+                projectileRenderer.GetPropertyBlock(propertyBlock, i);
+                if (material.HasProperty(BaseColorId))
+                {
+                    propertyBlock.SetColor(BaseColorId, color);
+                }
+
+                if (material.HasProperty(ColorId))
+                {
+                    propertyBlock.SetColor(ColorId, color);
+                }
+
+                if (material.HasProperty(EmissionColorId))
+                {
+                    propertyBlock.SetColor(EmissionColorId, color * 3f);
+                }
+
+                projectileRenderer.SetPropertyBlock(propertyBlock, i);
+            }
+        }
     }
 
     private void OnTriggerEnter(Collider other)
@@ -118,12 +143,17 @@ public class LightPulse : MonoBehaviour
 
     private void TryImpact(Collider other)
     {
-        if (consumed || other == null || IsPlayer(other.transform))
+        if (consumed || other == null || IsOwner(other.transform))
         {
             return;
         }
 
         Health health = other.GetComponentInParent<Health>();
+        if (health != aimTarget && IsPlayer(other.transform))
+        {
+            return;
+        }
+
         if (health == null)
         {
             if (other.isTrigger || IsEnemy(other.transform))
@@ -131,12 +161,26 @@ public class LightPulse : MonoBehaviour
                 return;
             }
 
+            TryStun(other.transform);
             consumed = true;
             Destroy(gameObject);
             return;
         }
 
+        TryStun(other.transform);
         TryImpact(health);
+    }
+
+    private void TryStun(Transform target)
+    {
+        MonoBehaviour[] behaviours = target.GetComponentsInParent<MonoBehaviour>(true);
+        foreach (MonoBehaviour behaviour in behaviours)
+        {
+            if (behaviour is IStunnable stunnable)
+            {
+                stunnable.TryStun();
+            }
+        }
     }
 
     private void TryImpact(Health health)
@@ -149,6 +193,12 @@ public class LightPulse : MonoBehaviour
         consumed = true;
         health.TakeDamage(damage);
         Destroy(gameObject);
+    }
+
+    // Quem disparou nunca é atingido pelo próprio projétil (nem pela própria hitbox).
+    private bool IsOwner(Transform target)
+    {
+        return owner != null && (target == owner || target.IsChildOf(owner));
     }
 
     private bool IsEnemy(Transform target)

@@ -17,9 +17,28 @@ public class HealthBar : MonoBehaviour
             slider = GetComponent<Slider>();
         }
 
-        if (health == null)
+        Health healthNosPais = GetComponentInParent<Health>();
+        if (healthNosPais == null)
         {
-            health = GetComponentInParent<Health>();
+            // Barra do HUD (não está dentro de um personagem): usa sempre o Health
+            // que as sentinelas atacam. A referência salva pelo menu "Criar Barra
+            // de Vida" apontava para outro Health e a barra não descia.
+            Health vidaDoBip = BipLocator.FindHealth();
+            if (vidaDoBip != null && vidaDoBip != health)
+            {
+                if (health != null)
+                {
+                    Debug.Log(
+                        $"HealthBar: trocando o Health de '{health.name}' para o do Bip ('{vidaDoBip.name}').",
+                        this);
+                }
+
+                health = vidaDoBip;
+            }
+        }
+        else if (health == null)
+        {
+            health = healthNosPais;
         }
 
         if (slider == null)
@@ -60,9 +79,15 @@ public class HealthBar : MonoBehaviour
             return;
         }
 
-        fillImage.type = Image.Type.Filled;
-        fillImage.fillMethod = Image.FillMethod.Horizontal;
-        fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+        // A largura do preenchimento vem do valor do Slider. "Filled" com fillAmount
+        // não funciona aqui: a imagem não tem sprite e, sem sprite, o Unity ignora
+        // o fillAmount e desenha a barra sempre cheia.
+        if (fillImage.type == Image.Type.Filled)
+        {
+            fillImage.type = Image.Type.Simple;
+        }
+
+        slider.wholeNumbers = false;
         slider.minValue = 0f;
         slider.maxValue = 1f;
         slider.SetValueWithoutNotify(1f);
@@ -108,6 +133,6 @@ public class HealthBar : MonoBehaviour
         float proporcao = maximo > 0
             ? Mathf.Clamp01((float)atual / maximo)
             : 0f;
-        fillImage.fillAmount = proporcao;
+        slider.SetValueWithoutNotify(proporcao);
     }
 }

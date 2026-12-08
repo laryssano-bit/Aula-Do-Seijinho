@@ -1,5 +1,60 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2260999478328424133
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3398719317571365547}
+  - component: {fileID: 6132650023889859852}
+  m_Layer: 9
+  m_Name: Hitbox
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3398719317571365547
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2260999478328424133}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5493299333562581370}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!136 &6132650023889859852
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2260999478328424133}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.6719448
+  m_Height: 2.1037855
+  m_Direction: 1
+  m_Center: {x: 0.054821014, y: 1.0231618, z: 0.14292145}
 --- !u!1001 &5455732574345111185
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -74,7 +129,10 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: ea72ca668a2c5944c8a684a4bbe515b8, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: c1c6b0d55220a714c82148c7bf2a1ddf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3398719317571365547}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c1c6b0d55220a714c82148c7bf2a1ddf, type: 3}
       insertIndex: -1
@@ -133,6 +191,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Health
   maxHealth: 60
   invulnerable: 0
+  damageMultiplier: 1
   OnChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -206,3 +265,9 @@ MonoBehaviour:
   suspiciousConfirmTime: 1
   suspiciousLostTime: 2
   chaseLostTime: 4
+  debugCombate: 1
+--- !u!4 &5493299333562581370 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c1c6b0d55220a714c82148c7bf2a1ddf, type: 3}
+  m_PrefabInstance: {fileID: 5455732574345111185}
+  m_PrefabAsset: {fileID: 0}

@@ -60,7 +60,7 @@ public class PlayerMovement : MonoBehaviour
 
         if (animator == null)
         {
-            animator = GetComponentInChildren<Animator>();
+            animator = EncontrarAnimatorDoModelo();
         }
     }
 
@@ -110,6 +110,10 @@ public class PlayerMovement : MonoBehaviour
         if (jumpAction != null && jumpAction.WasPressedThisFrame() && groundedBeforeMove && !isCrouching)
         {
             verticalVelocity = Mathf.Sqrt(-2f * gravity * jumpHeight);
+            if (animator != null && TemParametroAnimator("Jump", AnimatorControllerParameterType.Trigger))
+            {
+                animator.SetTrigger("Jump");
+            }
         }
 
         verticalVelocity += gravity * Time.deltaTime;
@@ -236,5 +240,21 @@ public class PlayerMovement : MonoBehaviour
         }
 
         return false;
+    }
+
+    private Animator EncontrarAnimatorDoModelo()
+    {
+        Animator[] animators = GetComponentsInChildren<Animator>(true);
+        foreach (Animator candidate in animators)
+        {
+            if (candidate.avatar != null
+                && candidate.avatar.isHuman
+                && candidate.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+            {
+                return candidate;
+            }
+        }
+
+        return animators.Length > 0 ? animators[0] : null;
     }
 }
