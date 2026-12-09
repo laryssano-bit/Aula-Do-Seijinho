@@ -21,10 +21,13 @@ public class AimReticleUI : MonoBehaviour
             visibilityGroup.alpha = dialogueBusy ? 0f : 1f;
         }
 
-        if (Mouse.current != null &&
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+        // Mira travada: retícula fixa no centro da tela. Senão, segue o mouse.
+        Vector2 ponto = PlayerCameraFollow.MiraTravada || Mouse.current == null
+            ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
+            : Mouse.current.position.ReadValue();
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 canvasRect,
-                Mouse.current.position.ReadValue(),
+                ponto,
                 null,
                 out Vector2 localPosition))
         {

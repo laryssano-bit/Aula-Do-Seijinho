@@ -218,7 +218,7 @@ public static class Aula2Setup
         aimCombat.freeLookFollow = outputCamera.GetComponent<PlayerCameraFollow>();
         aimCombat.enemyLayer = 1 << enemyLayer;
         aimCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
-        aimCombat.meleeDamage = 20;
+        aimCombat.meleeHitDamage = 10;
         aimCombat.pulseCooldown = 1f;
         aimCombat.pulseSpeed = 18f;
 
@@ -363,7 +363,7 @@ public static class Aula2Setup
         combat.aimCamera = Camera.main;
         combat.aimReticle = CriarMiraDoMouse(bipMovement.gameObject.scene);
         combat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
-        combat.meleeDamage = 20;
+        combat.meleeHitDamage = 10;
         combat.pulseCooldown = 1f;
         combat.pulseSpeed = 18f;
         EditorUtility.SetDirty(combat);

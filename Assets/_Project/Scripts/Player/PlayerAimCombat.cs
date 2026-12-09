@@ -21,7 +21,14 @@ public class PlayerAimCombat : MonoBehaviour
     [Header("Combate")]
     public LayerMask enemyLayer;
     public Vector3 meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
-    public int meleeDamage = 20;
+    [Tooltip("Dano de cada golpe corpo a corpo (tecla R).")]
+    public int meleeHitDamage = 10;
+    [Tooltip("Segundos entre apertar o ataque e o golpe acertar (o meio do balanço).")]
+    public float meleeHitDelay = 0.5f;
+    [Tooltip("Tempo mínimo entre dois golpes.")]
+    public float meleeCooldown = 1f;
+    [Tooltip("Mostra no Console quem cada golpe acertou.")]
+    public bool logMeleeHits = true;
     public float pulseCooldown = 1f;
     public float pulseSpeed = 18f;
     public float aimDistance = 100f;
@@ -42,7 +49,9 @@ public class PlayerAimCombat : MonoBehaviour
     private bool freeLookInputWasEnabled;
     private bool freeLookFollowWasEnabled;
     private Quaternion cameraTargetStartRotation;
-    private readonly HashSet<Health> damagedHealth = new HashSet<Health>();
+    private float golpeEm = -1f;
+    private float proximoGolpe;
+    private BipAttackAnimation animacaoDeAtaque;
 
     private void Awake()
     {
@@ -119,22 +128,35 @@ public class PlayerAimCombat : MonoBehaviour
 
     private void Update()
     {
+        if (golpeEm >= 0f && Time.time >= golpeEm)
+        {
+            DealMeleeDamage();
+        }
+
         if (DialogueUI.Instance != null && DialogueUI.Instance.Busy)
         {
             SetAimMode(false);
             return;
         }
 
-        bool shouldAim = Mouse.current != null && Mouse.current.rightButton.isPressed;
+        // Com a câmera no ombro a mira já está travada: a mira antiga (Cinemachine)
+        // trocava de câmera no meio do tiro e fazia a imagem tremer.
+        bool cameraNoOmbro = freeLookFollow != null && freeLookFollow.overShoulder;
+        bool shouldAim = !cameraNoOmbro && Mouse.current != null && Mouse.current.rightButton.isPressed;
         SetAimMode(shouldAim);
         if (aiming)
         {
             AtualizarRotacaoDaMira();
         }
 
-        if (hasAttackTrigger && attackAction != null && attackAction.WasPressedThisFrame())
+        if (PauseMenuHud.BloqueiaComandos)
         {
-            animator.SetTrigger("Attack");
+            return; // jogo pausado ou clique no botão MENU do HUD
+        }
+
+        if (attackAction != null && attackAction.WasPressedThisFrame() && Time.time >= proximoGolpe)
+        {
+            IniciarGolpe();
         }
 
         if (QuestFlags.HasLightPulse &&
@@ -189,34 +211,43 @@ public class PlayerAimCombat : MonoBehaviour
             cameraTargetStartRotation * Quaternion.Euler(aimPitch, aimYaw, 0f);
     }
 
+    // Toca a animação do golpe e agenda o dano para o meio dela. Com a animação
+    // própria, o clipe antigo do Animator (saque de pistola) não é disparado.
+    private void IniciarGolpe()
+    {
+        if (animacaoDeAtaque == null)
+        {
+            animacaoDeAtaque = BipAttackAnimation.Garantir(animator);
+        }
+
+        float atraso = meleeHitDelay;
+        float intervalo = meleeCooldown;
+        if (animacaoDeAtaque != null)
+        {
+            animacaoDeAtaque.Play();
+            atraso = animacaoDeAtaque.hitTime;
+            intervalo = Mathf.Max(meleeCooldown, animacaoDeAtaque.duration);
+        }
+        else if (hasAttackTrigger)
+        {
+            animator.SetTrigger("Attack");
+        }
+
+        golpeEm = Time.time + atraso;
+        proximoGolpe = Time.time + intervalo;
+    }
+
+    // Chamado pelo temporizador do ataque ou pelo evento da animação; vale uma vez por golpe.
     public void DealMeleeDamage()
     {
-        if (hitPoint == null)
+        if (golpeEm < 0f)
         {
-            Debug.LogError("PlayerAimCombat não tem HitPoint configurado.", this);
             return;
         }
 
-        Vector3 hitboxSize = new Vector3(
-            Mathf.Max(0.1f, meleeHitboxSize.x),
-            Mathf.Max(0.1f, meleeHitboxSize.y),
-            Mathf.Max(0.1f, meleeHitboxSize.z));
-        Collider[] hits = Physics.OverlapBox(
-            hitPoint.position,
-            hitboxSize * 0.5f,
-            hitPoint.rotation,
-            enemyLayer,
-            QueryTriggerInteraction.Collide);
-        damagedHealth.Clear();
-
-        foreach (Collider hit in hits)
-        {
-            Health health = hit.GetComponentInParent<Health>();
-            if (health != null && damagedHealth.Add(health))
-            {
-                health.TakeDamage(meleeDamage);
-            }
-        }
+        golpeEm = -1f;
+        Transform raiz = BipLocator.FindRoot(ownerRoot != null ? ownerRoot : transform);
+        MeleeHit.Aplicar(hitPoint, raiz != null ? raiz : ownerRoot, meleeHitboxSize, meleeHitDamage, logMeleeHits, this);
     }
 
     private void DispararPulsoDeLuz()

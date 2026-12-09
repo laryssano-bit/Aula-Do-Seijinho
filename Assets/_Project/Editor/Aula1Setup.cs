@@ -172,7 +172,8 @@ public static class Aula1Setup
                     collider.isTrigger ||
                     !collider.gameObject.activeInHierarchy ||
                     !collider.bounds.Intersects(volumeEntrada) ||
-                    PertenceAoPlayer(collider.transform, playerLayer))
+                    PertenceAoPlayer(collider.transform, playerLayer) ||
+                    collider.GetComponentInParent<PatioGate>(true) != null)
                 {
                     continue;
                 }

@@ -7,14 +7,33 @@ using UnityEngine.AI;
 
 public sealed class SleepState : BossState
 {
+    private bool previousInvulnerable;
+
     public SleepState(BossController boss) : base(boss)
     {
     }
 
+    // 4a: dormindo não leva dano, então não ruge nem morre antes da luta.
     public override void Enter()
     {
         base.Enter();
         boss.StopAgent();
+        if (boss.health != null)
+        {
+            previousInvulnerable = boss.health.invulnerable;
+            boss.health.invulnerable = true;
+        }
+    }
+
+    // 2a: devolve vida e movimento antes do Awaken (que guarda o valor de novo).
+    public override void Exit()
+    {
+        if (boss.health != null)
+        {
+            boss.health.invulnerable = previousInvulnerable;
+        }
+
+        boss.ResumeAgent();
     }
 
     protected override void OnTick()
@@ -45,6 +64,7 @@ public sealed class AwakenState : BossState
         }
 
         boss.PlayAnim("Awaken");
+        boss.ScheduleFirstSpikes(boss.awakenTime + 2f);
         ChaseAfter(boss.awakenTime);
     }
 
@@ -54,6 +74,8 @@ public sealed class AwakenState : BossState
         {
             boss.health.invulnerable = previousInvulnerable;
         }
+
+        boss.ResumeAgent(); // 2a
     }
 
     protected override void OnTick()
@@ -69,33 +91,49 @@ public sealed class ChaseState : BossState
 
     protected override void OnTick()
     {
-        if (boss.player == null)
+        // 1b: sem alvo, procura o Bip de novo em vez de ficar parado para sempre.
+        if (!boss.EnsurePlayer())
         {
             return;
         }
 
         // Distâncias medidas da borda do corpo do chefe, não do centro.
         float distance = boss.DistanceFromBody();
-        if (distance <= boss.shieldRange)
-        {
-            Go(new ShieldBashState(boss));
-            return;
-        }
 
-        if (boss.Phase >= 2 && !boss.Summoned)
+        // Fase 2: chamar Sentinelas (de novo) vem antes de tudo. Se ficasse depois
+        // do escudo, com o Bip no corpo a corpo a reinvocação nunca acontecia.
+        if (boss.CanSummon)
         {
             Go(new SummonState(boss));
             return;
         }
 
-        if (boss.Phase >= 2 && Time.time >= boss.NextSpikes)
+        // De perto: escudo na maioria das vezes, às vezes a chuva de espinhos
+        // (antes o escudo ganhava sempre e os outros ataques quase não saíam).
+        if (distance <= boss.shieldRange)
+        {
+            if (boss.SpikesReady && Random.value < boss.closeSpecialChance)
+            {
+                Go(new SpikeRainState(boss));
+            }
+            else
+            {
+                Go(new ShieldBashState(boss));
+            }
+
+            return;
+        }
+
+        // Espinhos nas duas fases (a cada 7 s na Fase 1, 4,5 s na Fase 2).
+        // Como a investida: não lança espinhos no Bip que fugiu da Forja.
+        if (boss.SpikesReady)
         {
             Go(new SpikeRainState(boss));
             return;
         }
 
         // Não investe contra o Bip fora da Forja: só ficaria batendo na borda.
-        if (distance >= boss.chargeRange && Time.time >= boss.NextCharge &&
+        if (distance >= boss.chargeMinDistance && Time.time >= boss.NextCharge &&
             boss.IsInsideArena(boss.player.position))
         {
             Go(new ChargeState(boss, boss.Phase >= 2 ? 2 : 1));
@@ -123,9 +161,12 @@ public sealed class ChaseState : BossState
 
 public sealed class ShieldBashState : BossState
 {
-    private const float HitTime = 0.6f;
+    // 3a: 1 s de aviso (a animação recua o escudo) antes do impacto.
+    private const float HitTime = 1f;
     private const float HitRange = 4.5f;
-    private const float Duration = 1.4f;
+    private const float Duration = 1.8f;
+    // 1c: depois de tantos golpes seguidos, o chefe se cansa (janela de atordoar).
+    private const int BashesBeforeRest = 3;
 
     private bool hitDone;
 
@@ -140,7 +181,6 @@ public sealed class ShieldBashState : BossState
         boss.StopAgent();
         boss.FacePlayer();
         boss.PlayAnim("Strike");
-        ChaseAfter(Duration);
     }
 
     protected override void OnTick()
@@ -155,6 +195,28 @@ public sealed class ShieldBashState : BossState
         {
             hitDone = true;
             boss.HitPlayer(boss.shieldDamage, HitRange, "golpe de escudo");
+        }
+
+        if (time < Duration)
+        {
+            return;
+        }
+
+        boss.BashStreak++;
+        if (boss.BashStreak >= BashesBeforeRest)
+        {
+            boss.BashStreak = 0;
+            Go(new RecoverState(boss));
+        }
+        else if (boss.SpikesReady)
+        {
+            // Depois de um golpe de escudo, se os espinhos estiverem prontos, emenda
+            // a chuva (nas duas fases), para o corpo a corpo não ser só escudo.
+            Go(new SpikeRainState(boss));
+        }
+        else
+        {
+            Go(new ChaseState(boss));
         }
     }
 
@@ -186,6 +248,7 @@ public sealed class ChargeState : BossState
         hitDone = false;
         boss.StopAgent();
         boss.ScheduleNextCharge();
+        boss.BashStreak = 0;
         boss.FacePlayer();
         direction = boss.transform.forward;
         boss.PlayAnim("Charge");
@@ -321,13 +384,12 @@ public sealed class RoarState : BossState
         }
 
         boss.PlayAnim("Roar");
-
-        ChaseAfter(2f);
     }
 
     public override void Exit()
     {
-        if (boss.health != null)
+        // 4b: não mexe na invulnerabilidade de um chefe já morto.
+        if (boss.health != null && boss.health.Current > 0)
         {
             boss.health.invulnerable = previousInvulnerable;
         }
@@ -335,9 +397,26 @@ public sealed class RoarState : BossState
         boss.ResumeAgent();
     }
 
+    // O rugido abre a Fase 2 chamando as Sentinelas na hora. Pelo Chase, o
+    // Summon só vinha com o Bip longe do escudo, o que quase nunca acontece.
     protected override void OnTick()
     {
+        if (time < Duration)
+        {
+            return;
+        }
+
+        if (boss.Summoned)
+        {
+            Go(new ChaseState(boss));
+        }
+        else
+        {
+            Go(new SummonState(boss));
+        }
     }
+
+    private const float Duration = 2f;
 }
 
 public sealed class SpikeRainState : BossState
@@ -380,7 +459,7 @@ public sealed class SpikeRainState : BossState
             return;
         }
 
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < boss.SpikeCount; i++)
         {
             Vector2 offset = Random.insideUnitCircle * 4f;
             Vector3 position = boss.player.position + new Vector3(offset.x, 0f, offset.y);
@@ -424,12 +503,6 @@ public sealed class SummonState : BossState
         base.Enter();
         boss.StopAgent();
         boss.PlayAnim("Summon");
-
-        if (!boss.Summoned)
-        {
-            boss.TrySummonGuards();
-        }
-
         ChaseAfter(1.5f);
     }
 
@@ -438,9 +511,18 @@ public sealed class SummonState : BossState
         boss.ResumeAgent();
     }
 
+    // 3b: as Sentinelas só aparecem depois de 1 s de braços erguidos.
     protected override void OnTick()
     {
+        if (time >= SummonDelay && !invocou)
+        {
+            invocou = true;
+            boss.TrySummonGuards();
+        }
     }
+
+    private const float SummonDelay = 1f;
+    private bool invocou;
 }
 
 public sealed class DeathState : BossState

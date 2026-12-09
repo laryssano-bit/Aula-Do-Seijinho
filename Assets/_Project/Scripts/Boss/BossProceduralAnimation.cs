@@ -373,14 +373,16 @@ public class BossProceduralAnimation : MonoBehaviour
                     new Key(2.6f, tonto),
                     new Key(3f, zero));
 
-            // Golpe de escudo: impacto em 0,6 s, volta em 1,4 s.
+            // Golpe de escudo: recua o escudo e treme (aviso), impacto em 1 s, volta em 1,8 s.
             case "Strike":
+                Pose recuo = new Pose { spineTwist = -30f, spineLean = -5f, armPitchL = 60f, armSpreadL = 40f, armPitchR = 30f };
                 return new Clip(false,
                     new Key(0f, zero),
-                    new Key(0.45f, new Pose { spineTwist = -30f, spineLean = -5f, armPitchL = 60f, armSpreadL = 40f, armPitchR = 30f }),
-                    new Key(0.6f, new Pose { spineTwist = 25f, spineLean = 20f, armPitchL = 95f, armSpreadL = 10f, armPitchR = 20f, bodyDrop = 0.1f }),
-                    new Key(0.9f, new Pose { spineTwist = 25f, spineLean = 20f, armPitchL = 95f, armSpreadL = 10f, bodyDrop = 0.1f, shake = 1.5f }),
-                    new Key(1.4f, zero));
+                    new Key(0.5f, recuo),
+                    new Key(0.85f, recuo + new Pose { spineTwist = -5f, shake = 1.5f }),
+                    new Key(1f, new Pose { spineTwist = 25f, spineLean = 20f, armPitchL = 95f, armSpreadL = 10f, armPitchR = 20f, bodyDrop = 0.1f }),
+                    new Key(1.3f, new Pose { spineTwist = 25f, spineLean = 20f, armPitchL = 95f, armSpreadL = 10f, bodyDrop = 0.1f, shake = 1.5f }),
+                    new Key(1.8f, zero));
 
             // Investida: 1 s agachado mirando (aviso), 0,8 s em disparada.
             case "Charge":

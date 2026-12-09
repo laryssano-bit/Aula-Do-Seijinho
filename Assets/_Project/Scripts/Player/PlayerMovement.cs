@@ -29,6 +29,7 @@ public class PlayerMovement : MonoBehaviour
     private InputAction moveAction;
     private InputAction jumpAction;
     private InputAction sprintAction;
+    private BipStamina stamina;
     private InputAction crouchAction;
     private bool isCrouching;
 
@@ -119,12 +120,41 @@ public class PlayerMovement : MonoBehaviour
         verticalVelocity += gravity * Time.deltaTime;
 
         bool sprinting = sprintAction != null && sprintAction.IsPressed() && !isCrouching;
+        // Correr gasta stamina (só andando); sem stamina, volta a andar.
+        if (sprinting && direction.sqrMagnitude > 0.01f)
+        {
+            if (stamina == null)
+            {
+                stamina = BipStamina.Of(this);
+            }
+
+            if (stamina != null && !stamina.ConsumeSprint(Time.deltaTime))
+            {
+                sprinting = false;
+                if (sprintAction.WasPressedThisFrame())
+                {
+                    stamina.Deny();
+                }
+            }
+        }
         float currentSpeed = speed * (sprinting ? sprintMultiplier : 1f);
         Vector3 velocity = direction * currentSpeed;
         velocity.y = verticalVelocity;
         characterController.Move(velocity * Time.deltaTime);
 
-        if (direction.sqrMagnitude > 0.001f)
+        // Mira travada (câmera no ombro): o Bip sempre olha para onde a câmera mira
+        // e anda em relação à mira (de lado, de costas). Sem ela, vira para onde anda.
+        if (PlayerCameraFollow.MiraTravada && cam != null)
+        {
+            Vector3 mira = cam.transform.forward;
+            mira.y = 0f;
+            if (mira.sqrMagnitude > 0.001f)
+            {
+                Quaternion alvo = Quaternion.LookRotation(mira.normalized, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, alvo, 1f - Mathf.Exp(-20f * Time.deltaTime));
+            }
+        }
+        else if (direction.sqrMagnitude > 0.001f)
         {
             Quaternion targetRotation = Quaternion.LookRotation(direction, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, 10f * Time.deltaTime);

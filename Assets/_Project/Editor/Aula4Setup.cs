@@ -105,7 +105,7 @@ public static class Aula4Setup
             Undo.RecordObject(health, "Configurar Health do boss");
         }
 
-        health.maxHealth = 500;
+        health.maxHealth = 850;
         health.invulnerable = false;
 
         CapsuleCollider capsule = boss.GetComponent<CapsuleCollider>();

@@ -191,7 +191,12 @@ public class LightPulse : MonoBehaviour
         }
 
         consumed = true;
-        health.TakeDamage(damage);
+        // Escudo do Imperador Rubro: Pulso pela frente com a guarda alta é bloqueado.
+        if (!BossShield.Blocks(health, previousPosition))
+        {
+            health.TakeDamage(damage);
+        }
+
         Destroy(gameObject);
     }
 

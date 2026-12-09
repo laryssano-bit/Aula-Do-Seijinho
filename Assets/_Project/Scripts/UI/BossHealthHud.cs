@@ -109,7 +109,7 @@ public class BossHealthHud : MonoBehaviour
             Largura(trail, trailValue);
         }
 
-        Color baseColor = shown <= 0.5f ? phaseTwoColor : fillColor;
+        Color baseColor = (boss != null ? boss.Phase >= 2 : shown <= 0.5f) ? phaseTwoColor : fillColor;
         fillImage.color = Time.time < flashUntil ? Color.white : baseColor;
 
         barFrame.anchoredPosition = Time.time < shakeUntil

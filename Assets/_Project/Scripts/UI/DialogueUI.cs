@@ -14,6 +14,9 @@ public class DialogueUI : MonoBehaviour
     private DialogueData currentDialogue;
     private int currentLineIndex;
     private int lastTransitionFrame = -1;
+    private PlayerMovement movimentoTravado;
+    private bool movimentoEstavaLigado;
+    private DialogueCinematic cinematica;
 
     public static DialogueUI Instance { get; private set; }
 
@@ -77,7 +80,8 @@ public class DialogueUI : MonoBehaviour
         }
     }
 
-    public void Open(DialogueData dialogue)
+    // speaker: quem fala (ex.: o Lumen), para a cinemática enquadrar a conversa.
+    public void Open(DialogueData dialogue, Transform speaker = null)
     {
         if (dialogue == null)
         {
@@ -101,9 +105,54 @@ public class DialogueUI : MonoBehaviour
         currentLineIndex = 0;
         nameText.text = dialogue.speakerName;
         lineText.text = dialogue.lines[currentLineIndex] ?? string.Empty;
-        bipMovement.enabled = false;
+        TravarBip();
         dialoguePanel.SetActive(true);
         lastTransitionFrame = Time.frameCount;
+        IniciarCinematica(speaker);
+    }
+
+    // Trava o PlayerMovement que de fato move o Bip (o da raiz). O campo
+    // bipMovement pode apontar para a cópia interna em Bip/Bip_Player, que
+    // fica desligada: travá-la não parava o Bip e, ao fechar, ligá-la criava
+    // um segundo controle de movimento.
+    private void IniciarCinematica(Transform speaker)
+    {
+        if (speaker == null)
+        {
+            return;
+        }
+
+        if (cinematica == null)
+        {
+            cinematica = GetComponent<DialogueCinematic>();
+            if (cinematica == null)
+            {
+                cinematica = gameObject.AddComponent<DialogueCinematic>();
+            }
+        }
+
+        cinematica.Begin(speaker);
+    }
+
+    private void TravarBip()
+    {
+        Transform raiz = BipLocator.FindRoot(bipMovement != null ? bipMovement.transform : null);
+        movimentoTravado = raiz != null ? raiz.GetComponent<PlayerMovement>() : bipMovement;
+        movimentoEstavaLigado = movimentoTravado != null && movimentoTravado.enabled;
+        if (movimentoTravado != null)
+        {
+            movimentoTravado.enabled = false;
+        }
+    }
+
+    private void DestravarBip()
+    {
+        if (movimentoTravado != null)
+        {
+            movimentoTravado.enabled = movimentoEstavaLigado;
+        }
+
+        movimentoTravado = null;
     }
 
     private void Avancar()
@@ -112,6 +161,11 @@ public class DialogueUI : MonoBehaviour
         {
             currentLineIndex++;
             lineText.text = currentDialogue.lines[currentLineIndex] ?? string.Empty;
+            if (cinematica != null)
+            {
+                cinematica.OnLine(currentLineIndex);
+            }
+
             return;
         }
 
@@ -122,7 +176,11 @@ public class DialogueUI : MonoBehaviour
     {
         bool unlocksLightPulse = currentDialogue.unlocksLightPulse;
         dialoguePanel.SetActive(false);
-        bipMovement.enabled = true;
+        DestravarBip();
+        if (cinematica != null)
+        {
+            cinematica.End();
+        }
         currentDialogue = null;
         lastTransitionFrame = Time.frameCount;
 

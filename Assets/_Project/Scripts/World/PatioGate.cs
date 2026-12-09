@@ -1,0 +1,193 @@
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.UI;
+
+// Portão (grade) na entrada do Pátio das Sentinelas. Fica fechado até o Bip
+// concluir o tutorial do Pulso de Luz (QuestFlags.PulseTutorialDone): então a
+// grade desce para dentro do chão e libera a passagem.
+// Uma placa flutuante acima do portão diz o que falta fazer.
+// Criado pelo menu Bip_project > Portão do Pátio > Criar Portão do Pátio.
+public class PatioGate : MonoBehaviour
+{
+    [Tooltip("Parte que se move (a grade). Os colliders dela bloqueiam a passagem.")]
+    public Transform grade;
+    public PulseTrainingTarget trainingTarget;
+    [Tooltip("Quanto a grade desce para abrir (metros).")]
+    public float openDepth = 4f;
+    public float openTime = 2f;
+
+    [Header("Placa de instruções")]
+    public bool showHint = true;
+    public float hintDistance = 16f;
+    public float hintHeight = 4.5f;
+
+    private Vector3 closedPosition;
+    private float openProgress;
+    private bool opened;
+    private Collider[] gradeColliders;
+    private NavMeshObstacle obstacle;
+
+    private Canvas hintCanvas;
+    private CanvasGroup hintGroup;
+    private Text hintText;
+    private Camera cachedCamera;
+
+    public bool IsOpen => opened;
+
+    private void Awake()
+    {
+        if (grade == null)
+        {
+            grade = transform;
+        }
+
+        closedPosition = grade.localPosition;
+        gradeColliders = grade.GetComponentsInChildren<Collider>(true);
+        obstacle = GetComponentInChildren<NavMeshObstacle>(true);
+        if (showHint)
+        {
+            MontarPlaca();
+        }
+    }
+
+    private void Start()
+    {
+        // Jogo continuado com o tutorial feito: já começa aberto.
+        if (QuestFlags.PulseTutorialDone)
+        {
+            openProgress = 1f;
+            AplicarAbertura();
+            Abrir();
+        }
+    }
+
+    private void Update()
+    {
+        if (QuestFlags.PulseTutorialDone && openProgress < 1f)
+        {
+            openProgress = Mathf.MoveTowards(openProgress, 1f, Time.deltaTime / Mathf.Max(0.01f, openTime));
+            AplicarAbertura();
+            if (openProgress >= 1f)
+            {
+                Abrir();
+            }
+        }
+
+        AtualizarPlaca();
+    }
+
+    private void AplicarAbertura()
+    {
+        float t = openProgress * openProgress * (3f - 2f * openProgress);
+        grade.localPosition = closedPosition + Vector3.down * (openDepth * t) / Mathf.Max(0.0001f, transform.lossyScale.y);
+    }
+
+    private void Abrir()
+    {
+        if (opened)
+        {
+            return;
+        }
+
+        opened = true;
+        foreach (Collider c in gradeColliders)
+        {
+            if (c != null)
+            {
+                c.enabled = false;
+            }
+        }
+
+        if (obstacle != null)
+        {
+            obstacle.enabled = false;
+        }
+
+        Debug.Log("Portão do Pátio das Sentinelas aberto.", this);
+    }
+
+    private string TextoDaPlaca()
+    {
+        if (!QuestFlags.HasLightPulse)
+        {
+            return "PORTÃO FECHADO\n<size=34>Fale com o Arcano Lumen (E)</size>";
+        }
+
+        int acertos = trainingTarget != null ? trainingTarget.Hits : 0;
+        int total = trainingTarget != null ? trainingTarget.hitsRequired : 1;
+        return $"TREINE O PULSO DE LUZ\n<size=34>Acerte o cristal com o Pulso (Q ou clique)  {acertos}/{total}</size>";
+    }
+
+    private void AtualizarPlaca()
+    {
+        if (hintCanvas == null)
+        {
+            return;
+        }
+
+        Transform bip = BipLocator.FindRoot();
+        bool perto = bip != null && Vector3.Distance(bip.position, transform.position) <= hintDistance;
+        bool visivel = perto && !QuestFlags.PulseTutorialDone;
+        hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, visivel ? 1f : 0f, Time.deltaTime * 3f);
+        if (hintGroup.alpha <= 0f)
+        {
+            return;
+        }
+
+        hintText.text = TextoDaPlaca();
+        if (cachedCamera == null)
+        {
+            cachedCamera = Camera.main;
+        }
+
+        if (cachedCamera != null)
+        {
+            Transform placa = hintCanvas.transform;
+            placa.rotation = Quaternion.LookRotation(placa.position - cachedCamera.transform.position, Vector3.up);
+        }
+    }
+
+    private void MontarPlaca()
+    {
+        GameObject placa = new GameObject("Placa_Portao", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+        placa.transform.SetParent(transform, false);
+        placa.transform.position = transform.position + Vector3.up * hintHeight;
+        placa.transform.localScale = Vector3.one * 0.01f / Mathf.Max(0.0001f, transform.lossyScale.x);
+
+        hintCanvas = placa.GetComponent<Canvas>();
+        hintCanvas.renderMode = RenderMode.WorldSpace;
+        RectTransform rect = (RectTransform)placa.transform;
+        rect.sizeDelta = new Vector2(900f, 180f);
+        hintGroup = placa.GetComponent<CanvasGroup>();
+        hintGroup.alpha = 0f;
+        hintGroup.interactable = false;
+        hintGroup.blocksRaycasts = false;
+
+        GameObject fundo = new GameObject("Fundo", typeof(RectTransform), typeof(Image));
+        fundo.transform.SetParent(placa.transform, false);
+        Esticar((RectTransform)fundo.transform);
+        fundo.GetComponent<Image>().color = new Color(0.03f, 0.07f, 0.12f, 0.8f);
+
+        GameObject textoObj = new GameObject("Texto", typeof(RectTransform), typeof(Text), typeof(Outline));
+        textoObj.transform.SetParent(placa.transform, false);
+        Esticar((RectTransform)textoObj.transform);
+        hintText = textoObj.GetComponent<Text>();
+        hintText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        hintText.fontSize = 48;
+        hintText.fontStyle = FontStyle.Bold;
+        hintText.alignment = TextAnchor.MiddleCenter;
+        hintText.color = new Color(0.55f, 0.92f, 1f);
+        hintText.supportRichText = true;
+        hintText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        hintText.raycastTarget = false;
+        textoObj.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+    }
+
+    private static void Esticar(RectTransform rect)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+    }
+}

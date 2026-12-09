@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
@@ -10,16 +11,41 @@ public class BossController : MonoBehaviour, IStunnable
     public NavMeshAgent agent;
     public Transform player;
 
+    [Header("Vida")]
+    [Tooltip("Vida máxima do Imperador Rubro (substitui o valor do Health ao iniciar).")]
+    public int bossMaxHealth = 850;
+
     [Header("Combate")]
     public float shieldRange = 4f;
-    public float chargeRange = 10f;
+    [Tooltip("Distância mínima (da borda do corpo) para a investida.")]
+    public float chargeMinDistance = 7f;
     public float chargeSpeed = 14f;
-    public float chargeCooldown = 6f;
-    public float spikeCooldown = 8f;
+    [Tooltip("Tempo entre investidas.")]
+    public float chargeInterval = 3.5f;
+    [Tooltip("Intervalo dos espinhos na Fase 2.")]
+    public float spikeIntervalPhaseTwo = 4.5f;
+    [Tooltip("Intervalo dos espinhos na Fase 1 (mais raros que na Fase 2).")]
+    public float spikeIntervalPhaseOne = 7f;
+    public int spikesPhaseOne = 4;
+    public int spikesPhaseTwo = 7;
+    [Tooltip("Chance de usar os espinhos em vez do escudo quando o Bip está perto.")]
+    [Range(0f, 1f)] public float closeSpecialChance = 0.55f;
+    [Tooltip("Vida (fração) em que começa a Fase 2.")]
+    [Range(0.1f, 0.9f)] public float phaseTwoAt = 0.6f;
+    [Tooltip("Na Fase 2, tempo até poder invocar de novo, depois que as Sentinelas anteriores caírem.")]
+    public float resummonInterval = 15f;
     public int shieldDamage = 20;
     public int chargeDamage = 30;
 
+    [Header("Escudo (defesa)")]
+    [Tooltip("O escudo bloqueia golpes corpo a corpo e Pulsos de Luz vindos da frente.")]
+    public bool shieldBlocks = true;
+    [Tooltip("Metade do ângulo da frente protegida pelo escudo (graus).")]
+    [Range(10f, 180f)] public float shieldAngle = 75f;
+
     [Header("Invocações")]
+    [Tooltip("De cada duas Sentinelas invocadas, quantas soltam bateria (+10 de vida) ao morrer.")]
+    [Range(0, 2)] public int batteriesPerPair = 2;
     public GameObject spikePrefab;
     public GameObject guardPrefab;
     public GameObject corePrefab;
@@ -56,8 +82,23 @@ public class BossController : MonoBehaviour, IStunnable
     public bool Summoned { get; private set; }
     public float NextCharge { get; private set; }
     public float NextSpikes { get; private set; }
+    public float NextSummon { get; private set; }
+
+    // Guarda alta: perseguindo, no golpe de escudo ou na investida. Recuperar,
+    // Atordoado, Espinhos e Invocação são as aberturas para acertar o chefe.
+    public bool ShieldUp => shieldBlocks && !deathHandled &&
+                            (currentState is ChaseState || currentState is ShieldBashState || currentState is ChargeState);
+    public int SpikeCount => Phase >= 2 ? spikesPhaseTwo : spikesPhaseOne;
+    public bool SpikesReady => Time.time >= NextSpikes && player != null && IsInsideArena(player.position);
+
+    // Fase 2: invoca na primeira vez e de novo quando as Sentinelas anteriores
+    // tiverem caído e o intervalo tiver passado.
+    public bool CanSummon => Phase >= 2 && (!Summoned || (Time.time >= NextSummon && !TemInvocadosVivos()));
 
     private BossProceduralAnimation proceduralAnimation;
+    private readonly List<GameObject> invocados = new List<GameObject>();
+    // Sentinelas invocadas ainda sem par: a cada duas, uma sorteada solta bateria.
+    private readonly List<GameObject> semPar = new List<GameObject>();
 
     private void Awake()
     {
@@ -82,13 +123,10 @@ public class BossController : MonoBehaviour, IStunnable
             proceduralAnimation = gameObject.AddComponent<BossProceduralAnimation>();
         }
 
-        if (player == null)
+        // 1a/1b: sem alvo o chefe dormiria ou ficaria parado para sempre.
+        if (!EnsurePlayer())
         {
-            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-            if (playerObject != null)
-            {
-                player = playerObject.transform;
-            }
+            Debug.LogWarning($"{name}: não encontrei o Bip; o chefe vai tentar de novo durante o jogo.", this);
         }
 
         if (health == null)
@@ -96,6 +134,12 @@ public class BossController : MonoBehaviour, IStunnable
             Debug.LogError("BossController precisa de um componente Health.", this);
             enabled = false;
             return;
+        }
+
+        if (bossMaxHealth > 0 && health.maxHealth != bossMaxHealth)
+        {
+            health.maxHealth = bossMaxHealth;
+            health.Heal(bossMaxHealth); // começa com a vida cheia nova
         }
 
         health.OnChanged.AddListener(OnHealthChanged);
@@ -113,8 +157,31 @@ public class BossController : MonoBehaviour, IStunnable
         }
     }
 
+    // Procura o Bip se a referência estiver vazia (raiz com PlayerMovement ou tag Player).
+    internal bool EnsurePlayer()
+    {
+        if (player != null)
+        {
+            return true;
+        }
+
+        player = BipLocator.FindRoot();
+        if (player == null)
+        {
+            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+            if (playerObject != null)
+            {
+                Transform raiz = BipLocator.FindRoot(playerObject.transform);
+                player = raiz != null ? raiz : playerObject.transform;
+            }
+        }
+
+        return player != null;
+    }
+
     private void AtualizarEntradaNaArena()
     {
+        EnsurePlayer();
         PlayerInArena = hasArena && player != null &&
                         IsInsideArena(player.position) &&
                         player.position.y >= arenaBounds.min.y - 2f &&
@@ -200,6 +267,12 @@ public class BossController : MonoBehaviour, IStunnable
 
         if (agent != null && agent.enabled && agent.isOnNavMesh)
         {
+            // 2b: volta para um ponto que esteja no NavMesh, senão o agente sai dele.
+            if (NavMesh.SamplePosition(inside, out NavMeshHit hit, BodyRadius() + 2f, agent.areaMask))
+            {
+                inside = hit.position;
+            }
+
             agent.Warp(inside);
         }
         else
@@ -397,23 +470,30 @@ public class BossController : MonoBehaviour, IStunnable
         }
     }
 
+    // 2b: só exige o agente ligado; se estiver fora do NavMesh naquele
+    // instante, o "solto" não se perde.
     internal void ResumeAgent()
     {
-        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        if (agent != null && agent.enabled)
         {
             agent.isStopped = false;
         }
     }
 
+    // 1c: golpes de escudo seguidos; depois de alguns o chefe se cansa.
+    internal int BashStreak { get; set; }
+
     internal void ScheduleNextCharge()
     {
-        NextCharge = Time.time + chargeCooldown;
+        NextCharge = Time.time + chargeInterval;
     }
 
     private void OnHealthChanged(int current, int maximum)
     {
-        if (deathHandled || Phase != 1 || current <= 0 || maximum <= 0 ||
-            current > maximum * 0.5f)
+        // 4b: confere a vida real também, sem depender da ordem dos eventos do Health.
+        // 4a: dormindo, o chefe é invulnerável; se mesmo assim mudar de vida, não ruge.
+        if (deathHandled || !wakeUp || Phase != 1 || current <= 0 || health.Current <= 0 ||
+            maximum <= 0 || current > maximum * phaseTwoAt)
         {
             return;
         }
@@ -432,6 +512,7 @@ public class BossController : MonoBehaviour, IStunnable
         deathHandled = true;
         CanBeStunned = false;
         ChangeState(new DeathState(this));
+        DerrubarInvocados();
     }
 
     // Toca a animação: o gatilho do Animator só é usado se o controller tiver
@@ -461,6 +542,8 @@ public class BossController : MonoBehaviour, IStunnable
         // Uma tentativa só: se faltar configuração, o Chase não fica preso
         // voltando ao Summon a cada 1,5 s.
         Summoned = true;
+        NextSummon = float.PositiveInfinity; // só libera outra invocação se esta der certo
+        invocados.RemoveAll(g => g == null);
         if (guardPrefab == null)
         {
             Debug.LogError("BossController precisa de um prefab de sentinela para invocar.", this);
@@ -524,15 +607,92 @@ public class BossController : MonoBehaviour, IStunnable
 
             spawnRoot.SetActive(true);
             guard.transform.SetParent(null, true);
+            invocados.Add(guard);
+            SortearBateria(guard);
             Destroy(spawnRoot);
         }
 
+        NextSummon = Time.time + resummonInterval;
         Summoned = true;
         return true;
     }
 
+    // Com o chefe derrotado, as Sentinelas que ele chamou caem junto
+    // (pela própria vida, para tocar a morte delas). A rota fica: as Sentinelas guardam os pontos dela.
+    private void DerrubarInvocados()
+    {
+        foreach (GameObject guard in invocados)
+        {
+            if (guard == null)
+            {
+                continue;
+            }
+
+            Health vida = guard.GetComponentInChildren<Health>();
+            if (vida != null && vida.Current > 0)
+            {
+                vida.invulnerable = false;
+                vida.damageMultiplier = 1f;
+                vida.TakeDamage(vida.Current);
+            }
+            else if (vida == null)
+            {
+                Destroy(guard);
+            }
+        }
+
+        invocados.Clear();
+    }
+
+    // A cada duas Sentinelas invocadas, "batteriesPerPair" delas (sorteadas) soltam
+    // uma bateria ao morrer (BatteryPickup, recupera 10 de vida do Bip).
+    private void SortearBateria(GameObject guard)
+    {
+        semPar.Add(guard);
+        if (semPar.Count < 2)
+        {
+            return;
+        }
+
+        // Sorteia quais do par soltam bateria (batteriesPerPair de 2).
+        int quantas = Mathf.Clamp(batteriesPerPair, 0, semPar.Count);
+        for (int i = 0; i < quantas; i++)
+        {
+            int indice = Random.Range(0, semPar.Count);
+            BatteryDropper.Marcar(semPar[indice]);
+            semPar.RemoveAt(indice);
+        }
+
+        semPar.Clear();
+    }
+
     internal void ScheduleNextSpikes()
     {
-        NextSpikes = Time.time + spikeCooldown;
+        NextSpikes = Time.time + (Phase >= 2 ? spikeIntervalPhaseTwo : spikeIntervalPhaseOne);
+    }
+
+    // Primeiros espinhos alguns segundos depois de acordar (não logo de cara).
+    internal void ScheduleFirstSpikes(float delay)
+    {
+        NextSpikes = Time.time + delay;
+    }
+
+    private bool TemInvocadosVivos()
+    {
+        foreach (GameObject guard in invocados)
+        {
+            if (guard == null || !guard.activeInHierarchy)
+            {
+                continue;
+            }
+
+            Health vida = guard.GetComponentInChildren<Health>();
+            if (vida == null || vida.Current > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -94,10 +94,10 @@ public static class ImperadorRubroSetup
         controller.wakeUp = true;
         controller.awakenTime = 2f;
         controller.shieldRange = 4f;
-        controller.chargeRange = 10f;
+        controller.chargeMinDistance = 7f;
         controller.chargeSpeed = 14f;
-        controller.chargeCooldown = 6f;
-        controller.spikeCooldown = 8f;
+        controller.chargeInterval = 3.5f;
+        controller.spikeIntervalPhaseTwo = 4.5f;
         controller.shieldDamage = 20;
         controller.chargeDamage = 30;
 
