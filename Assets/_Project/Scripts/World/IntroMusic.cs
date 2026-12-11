@@ -36,7 +36,16 @@ public class IntroMusic : MonoBehaviour
             return; // menu ou cena sem Bip
         }
 
-        PatioGate portao = FindAnyObjectByType<PatioGate>();
+        PatioGate portao = null; // só o portão do Pátio (não o do labirinto)
+        foreach (PatioGate g in FindObjectsByType<PatioGate>(FindObjectsInactive.Exclude))
+        {
+            if (g.requisito == PatioGate.Requisito.TutorialDoPulso)
+            {
+                portao = g;
+                break;
+            }
+        }
+
         GameObject chao = GameObject.Find("Chao_Patio");
         if (portao == null && chao == null)
         {

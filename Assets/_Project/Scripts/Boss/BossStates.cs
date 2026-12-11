@@ -38,7 +38,8 @@ public sealed class SleepState : BossState
 
     protected override void OnTick()
     {
-        if (boss.wakeUp)
+        // HoldSleep: a cinemática de abertura ainda está mostrando o chefe dormindo.
+        if (boss.wakeUp && !boss.HoldSleep)
         {
             Go(new AwakenState(boss));
         }
@@ -64,8 +65,14 @@ public sealed class AwakenState : BossState
         }
 
         boss.PlayAnim("Awaken");
-        boss.ScheduleFirstSpikes(boss.awakenTime + 2f);
-        ChaseAfter(boss.awakenTime);
+        // Com a cinemática, depois de despertar vem o rugido de abertura (2 s).
+        introRugido = boss.IntroRoarPending;
+        boss.IntroRoarPending = false;
+        boss.ScheduleFirstSpikes(boss.awakenTime + (introRugido ? 2f : 0f) + 2f);
+        if (!introRugido)
+        {
+            ChaseAfter(boss.awakenTime);
+        }
     }
 
     public override void Exit()
@@ -80,7 +87,13 @@ public sealed class AwakenState : BossState
 
     protected override void OnTick()
     {
+        if (introRugido && time >= boss.awakenTime)
+        {
+            Go(new RoarState(boss, invocarDepois: false));
+        }
     }
+
+    private bool introRugido;
 }
 
 public sealed class ChaseState : BossState
@@ -270,7 +283,7 @@ public sealed class ChargeState : BossState
             {
                 // Para na borda da Forja em vez de sair dela.
                 Vector3 current = boss.transform.position;
-                Vector3 next = boss.ClampToArena(current + direction * (boss.chargeSpeed * Time.deltaTime));
+                Vector3 next = boss.ClampToArena(current + direction * (boss.chargeSpeed * boss.SpeedMultiplier * Time.deltaTime));
                 boss.agent.Move(next - current);
             }
 
@@ -368,9 +381,14 @@ public sealed class RoarState : BossState
 {
     private bool previousInvulnerable;
 
-    public RoarState(BossController boss) : base(boss)
+    // invocarDepois = false: rugido da cinemática de abertura, volta à
+    // perseguição sem chamar Sentinelas.
+    public RoarState(BossController boss, bool invocarDepois = true) : base(boss)
     {
+        this.invocarDepois = invocarDepois;
     }
+
+    private readonly bool invocarDepois;
 
     public override void Enter()
     {
@@ -406,7 +424,7 @@ public sealed class RoarState : BossState
             return;
         }
 
-        if (boss.Summoned)
+        if (!invocarDepois || boss.Summoned)
         {
             Go(new ChaseState(boss));
         }

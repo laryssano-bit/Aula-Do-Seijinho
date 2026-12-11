@@ -124,6 +124,10 @@ public class BossProceduralAnimation : MonoBehaviour
     private NavMeshAgent agent;
     private Clip currentClip;
     private float clipStartedAt;
+    // Relógio próprio das animações: anda "speed" vezes mais rápido (modo final do chefe).
+    private float relogio;
+    [Tooltip("Velocidade das animações (o BossController põe 2 no modo final).")]
+    public float speed = 1f;
     private float walkPhase;
     private float walkWeight;
 
@@ -168,11 +172,13 @@ public class BossProceduralAnimation : MonoBehaviour
         }
 
         currentClip = clip;
-        clipStartedAt = Time.time;
+        clipStartedAt = relogio;
     }
 
     private void LateUpdate()
     {
+        relogio += Time.deltaTime * Mathf.Max(0.01f, speed);
+
         // Só conta como animado se o Animator estiver tocando um clipe de
         // verdade: os estados vazios do Boss.controller não mexem nos ossos.
         bool animado = animator != null && animator.enabled && animator.runtimeAnimatorController != null &&
@@ -185,7 +191,7 @@ public class BossProceduralAnimation : MonoBehaviour
         Pose pose = Locomocao(animado);
         if (currentClip != null)
         {
-            float t = Time.time - clipStartedAt;
+            float t = relogio - clipStartedAt;
             if (t > currentClip.Length && !currentClip.hold)
             {
                 currentClip = null;
@@ -209,10 +215,10 @@ public class BossProceduralAnimation : MonoBehaviour
             velocidade = Mathf.Clamp01(v.magnitude / agent.speed);
         }
 
-        bool acaoParada = currentClip != null && (currentClip.hold || Time.time - clipStartedAt <= currentClip.Length);
+        bool acaoParada = currentClip != null && (currentClip.hold || relogio - clipStartedAt <= currentClip.Length);
         float alvo = acaoParada ? 0f : velocidade;
         walkWeight = Mathf.MoveTowards(walkWeight, alvo, Time.deltaTime * 4f);
-        walkPhase += Time.deltaTime * stepsPerSecond * Mathf.PI * 2f * Mathf.Max(0.3f, velocidade);
+        walkPhase += Time.deltaTime * speed * stepsPerSecond * Mathf.PI * 2f * Mathf.Max(0.3f, velocidade);
 
         float s = Mathf.Sin(walkPhase);
         float respira = Mathf.Sin(Time.time * 1.4f) * breathing * (1f - walkWeight);

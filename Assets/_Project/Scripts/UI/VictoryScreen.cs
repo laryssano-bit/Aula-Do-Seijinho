@@ -146,6 +146,7 @@ public class VictoryScreen : MonoBehaviour
         QuestFlags.HasLightPulse = false;
         QuestFlags.PulseTutorialDone = false;
         QuestFlags.BossDefeated = false;
+        QuestFlags.HasMazeKey = false;
 
         // O salvamento automático não pode gravar o percurso vencido de novo.
         Transform bip = BipLocator.FindRoot();

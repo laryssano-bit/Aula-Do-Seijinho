@@ -238,7 +238,7 @@ public static class PortaoSetup
         return !EditorApplication.isPlayingOrWillChangePlaymode;
     }
 
-    private static PatioGate CriarGrade(
+    internal static PatioGate CriarGrade(
         Vector3 centro, Vector3 dir, Vector3 frente, float largura, float altura, Material metal, Transform pai)
     {
         GameObject raiz = new GameObject(GateName);

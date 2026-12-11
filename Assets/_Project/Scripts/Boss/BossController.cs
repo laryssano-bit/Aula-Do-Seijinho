@@ -191,8 +191,29 @@ public class BossController : MonoBehaviour, IStunnable
         {
             Debug.Log($"{name}: Bip entrou na Forja Carmesim, começa a luta final.", this);
             wakeUp = true;
+
+            // Cinemática de abertura (BossIntroCinematic): segura o sono enquanto
+            // a câmera se aproxima e marca o rugido de abertura (sem invocar).
+            if (introCinematic && !introFeita && IntroCinematicRequested != null)
+            {
+                introFeita = true;
+                HoldSleep = true;
+                IntroRoarPending = true;
+                IntroCinematicRequested.Invoke();
+            }
         }
     }
+
+    [Header("Cinemática de abertura")]
+    [Tooltip("Ao entrar na Forja: câmera vai até o chefe adormecido, ele desperta e ruge (sem invocar Sentinelas).")]
+    public bool introCinematic = true;
+    // Enquanto verdadeiro, o chefe continua dormindo mesmo com wakeUp.
+    public bool HoldSleep { get; set; }
+    // O próximo fim de Awaken vai para o rugido de abertura (sem invocação).
+    public bool IntroRoarPending { get; set; }
+    public event System.Action IntroCinematicRequested;
+    public string StateName => currentState != null ? currentState.GetType().Name : "";
+    private bool introFeita;
 
     private void ResolverArena()
     {
@@ -485,11 +506,84 @@ public class BossController : MonoBehaviour, IStunnable
 
     internal void ScheduleNextCharge()
     {
-        NextCharge = Time.time + chargeInterval;
+        NextCharge = Time.time + chargeInterval / SpeedMultiplier;
+    }
+
+    [Header("Modo final (fúria)")]
+    [Tooltip("Com esta vida ou menos, o chefe entra no modo final.")]
+    public int furyHealth = 250;
+    [Tooltip("No modo final: movimento, ataques, animações e recargas ficam esta vez mais rápidos.")]
+    public float furySpeedMultiplier = 2f;
+
+    public bool Fury { get; private set; }
+    // 1 normal; furySpeedMultiplier no modo final. Usado pelos estados, pela
+    // investida, pelas recargas, pelo NavMeshAgent e pelas animações.
+    public float SpeedMultiplier => Fury ? Mathf.Max(1f, furySpeedMultiplier) : 1f;
+
+    private bool agenteBaseLido;
+    private float agenteVelocidade, agenteAceleracao, agenteGiro;
+
+    private void EntrarNoModoFinal()
+    {
+        Fury = true;
+        Phase = 3;
+        float m = SpeedMultiplier;
+
+        // Recargas já em andamento também passam a correr mais rápido.
+        NextCharge = Encurtar(NextCharge, m);
+        NextSpikes = Encurtar(NextSpikes, m);
+        NextSummon = Encurtar(NextSummon, m);
+        AplicarVelocidade();
+        Debug.Log($"{name}: MODO FINAL com {health.Current} de vida — velocidade e ataques {m}x.", this);
+    }
+
+    private static float Encurtar(float quando, float m)
+    {
+        if (float.IsInfinity(quando) || quando <= Time.time)
+        {
+            return quando;
+        }
+
+        return Time.time + (quando - Time.time) / m;
+    }
+
+    // Movimento do NavMeshAgent e velocidade das animações.
+    private void AplicarVelocidade()
+    {
+        float m = SpeedMultiplier;
+        if (agent != null)
+        {
+            if (!agenteBaseLido)
+            {
+                agenteBaseLido = true;
+                agenteVelocidade = agent.speed;
+                agenteAceleracao = agent.acceleration;
+                agenteGiro = agent.angularSpeed;
+            }
+
+            agent.speed = agenteVelocidade * m;
+            agent.acceleration = agenteAceleracao * m;
+            agent.angularSpeed = agenteGiro * m;
+        }
+
+        if (animator != null)
+        {
+            animator.speed = m;
+        }
+
+        if (proceduralAnimation != null)
+        {
+            proceduralAnimation.speed = m;
+        }
     }
 
     private void OnHealthChanged(int current, int maximum)
     {
+        if (!Fury && !deathHandled && wakeUp && current > 0 && health.Current > 0 && current <= furyHealth)
+        {
+            EntrarNoModoFinal();
+        }
+
         // 4b: confere a vida real também, sem depender da ordem dos eventos do Health.
         // 4a: dormindo, o chefe é invulnerável; se mesmo assim mudar de vida, não ruge.
         if (deathHandled || !wakeUp || Phase != 1 || current <= 0 || health.Current <= 0 ||
@@ -612,7 +706,7 @@ public class BossController : MonoBehaviour, IStunnable
             Destroy(spawnRoot);
         }
 
-        NextSummon = Time.time + resummonInterval;
+        NextSummon = Time.time + resummonInterval / SpeedMultiplier;
         Summoned = true;
         return true;
     }
@@ -668,7 +762,7 @@ public class BossController : MonoBehaviour, IStunnable
 
     internal void ScheduleNextSpikes()
     {
-        NextSpikes = Time.time + (Phase >= 2 ? spikeIntervalPhaseTwo : spikeIntervalPhaseOne);
+        NextSpikes = Time.time + (Phase >= 2 ? spikeIntervalPhaseTwo : spikeIntervalPhaseOne) / SpeedMultiplier;
     }
 
     // Primeiros espinhos alguns segundos depois de acordar (não logo de cara).

@@ -6,6 +6,8 @@ public static class QuestFlags
     // Bip acertou o cristal de treino com o Pulso de Luz: abre o portão do pátio.
     public static bool PulseTutorialDone;
     public static bool BossDefeated;
+    // Chave escondida no labirinto: abre o portão no fim dele (antes da Forja).
+    public static bool HasMazeKey;
 
     // O Play do Editor está sem Reload Domain: sem isto o progresso de uma
     // partida de teste passava para a próxima (portão já aberto, Pulso liberado).
@@ -15,5 +17,6 @@ public static class QuestFlags
         HasLightPulse = false;
         PulseTutorialDone = false;
         BossDefeated = false;
+        HasMazeKey = false;
     }
 }

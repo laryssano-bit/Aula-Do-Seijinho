@@ -142,13 +142,13 @@ public class MainMenu : MonoBehaviour
     private void Jogar()
     {
         if (saindo) return;
-        StartCoroutine(Trocar(() => GameSave.NewGame(gameScene)));
+        StartCoroutine(Trocar(() => GameSave.NewGame(gameScene), comCutscene: true));
     }
 
     private void Continuar()
     {
         if (saindo || !GameSave.HasSave) return;
-        StartCoroutine(Trocar(() => GameSave.Continue()));
+        StartCoroutine(Trocar(() => GameSave.Continue(), comCutscene: true));
     }
 
     private void AbrirOpcoes()
@@ -260,7 +260,7 @@ public class MainMenu : MonoBehaviour
         }
     }
 
-    private IEnumerator Trocar(System.Action depois)
+    private IEnumerator Trocar(System.Action depois, bool comCutscene = false)
     {
         saindo = true;
         if (EventSystem.current != null)
@@ -272,6 +272,12 @@ public class MainMenu : MonoBehaviour
         {
             fade.blocksRaycasts = true;
             yield return Fade(1f);
+        }
+
+        // Jogar e Continuar passam pela cutscene de abertura antes do jogo.
+        if (comCutscene)
+        {
+            yield return IntroCutscene.Tocar();
         }
 
         depois();

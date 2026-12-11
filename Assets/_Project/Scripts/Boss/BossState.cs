@@ -20,7 +20,7 @@ public abstract class BossState : IState
 
     public void Tick()
     {
-        time += Time.deltaTime;
+        time += Time.deltaTime * boss.SpeedMultiplier; // modo final: tudo mais rápido
         OnTick();
 
         if (time >= chaseAt && boss.IsCurrentState(this))

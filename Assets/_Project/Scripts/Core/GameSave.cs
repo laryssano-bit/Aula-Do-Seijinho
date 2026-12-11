@@ -19,6 +19,7 @@ public static class GameSave
         QuestFlags.HasLightPulse = false;
         QuestFlags.PulseTutorialDone = false;
         QuestFlags.BossDefeated = false;
+        QuestFlags.HasMazeKey = false;
         carregarAoAbrir = false;
         SceneManager.LoadScene(cenaDoJogo);
     }
@@ -52,12 +53,13 @@ public static class GameSave
         PlayerPrefs.SetInt(Prefixo + "pulso", QuestFlags.HasLightPulse ? 1 : 0);
         PlayerPrefs.SetInt(Prefixo + "tutorial", QuestFlags.PulseTutorialDone ? 1 : 0);
         PlayerPrefs.SetInt(Prefixo + "chefe", QuestFlags.BossDefeated ? 1 : 0);
+        PlayerPrefs.SetInt(Prefixo + "chave", QuestFlags.HasMazeKey ? 1 : 0);
         PlayerPrefs.Save();
     }
 
     public static void Apagar()
     {
-        foreach (string chave in new[] { "existe", "cena", "x", "y", "z", "giro", "pulso", "tutorial", "chefe" })
+        foreach (string chave in new[] { "existe", "cena", "x", "y", "z", "giro", "pulso", "tutorial", "chefe", "chave" })
         {
             PlayerPrefs.DeleteKey(Prefixo + chave);
         }
@@ -94,6 +96,7 @@ public static class GameSave
         QuestFlags.HasLightPulse = PlayerPrefs.GetInt(Prefixo + "pulso", 0) == 1;
         QuestFlags.PulseTutorialDone = PlayerPrefs.GetInt(Prefixo + "tutorial", 0) == 1;
         QuestFlags.BossDefeated = PlayerPrefs.GetInt(Prefixo + "chefe", 0) == 1;
+        QuestFlags.HasMazeKey = PlayerPrefs.GetInt(Prefixo + "chave", 0) == 1;
 
         Vector3 posicao = new Vector3(
             PlayerPrefs.GetFloat(Prefixo + "x"),

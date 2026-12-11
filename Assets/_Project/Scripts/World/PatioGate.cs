@@ -7,8 +7,17 @@ using UnityEngine.UI;
 // grade desce para dentro do chão e libera a passagem.
 // Uma placa flutuante acima do portão diz o que falta fazer.
 // Criado pelo menu Bip_project > Portão do Pátio > Criar Portão do Pátio.
+// Também é usado no fim do labirinto (requisito ChaveDoLabirinto): abre quando
+// o Bip chega perto com a chave escondida no labirinto.
 public class PatioGate : MonoBehaviour
 {
+    public enum Requisito { TutorialDoPulso, ChaveDoLabirinto }
+
+    [Tooltip("O que abre este portão.")]
+    public Requisito requisito = Requisito.TutorialDoPulso;
+    [Tooltip("Chave do labirinto: distância em que o portão abre com o Bip carregando a chave.")]
+    public float keyOpenDistance = 5f;
+
     [Tooltip("Parte que se move (a grade). Os colliders dela bloqueiam a passagem.")]
     public Transform grade;
     public PulseTrainingTarget trainingTarget;
@@ -53,7 +62,7 @@ public class PatioGate : MonoBehaviour
     private void Start()
     {
         // Jogo continuado com o tutorial feito: já começa aberto.
-        if (QuestFlags.PulseTutorialDone)
+        if (requisito == Requisito.TutorialDoPulso && QuestFlags.PulseTutorialDone)
         {
             openProgress = 1f;
             AplicarAbertura();
@@ -63,7 +72,7 @@ public class PatioGate : MonoBehaviour
 
     private void Update()
     {
-        if (QuestFlags.PulseTutorialDone && openProgress < 1f)
+        if (Liberado() && openProgress < 1f)
         {
             openProgress = Mathf.MoveTowards(openProgress, 1f, Time.deltaTime / Mathf.Max(0.01f, openTime));
             AplicarAbertura();
@@ -103,11 +112,47 @@ public class PatioGate : MonoBehaviour
             obstacle.enabled = false;
         }
 
-        Debug.Log("Portão do Pátio das Sentinelas aberto.", this);
+        Debug.Log(requisito == Requisito.ChaveDoLabirinto ? "Portão do labirinto aberto." : "Portão do Pátio das Sentinelas aberto.", this);
+    }
+
+    // Tutorial: libera quando o tutorial do Pulso termina.
+    // Chave: libera quando o Bip, com a chave, chega perto (ou já começou a abrir).
+    private bool Liberado()
+    {
+        if (requisito == Requisito.TutorialDoPulso)
+        {
+            return QuestFlags.PulseTutorialDone;
+        }
+
+        if (!QuestFlags.HasMazeKey)
+        {
+            return false;
+        }
+
+        if (openProgress > 0f)
+        {
+            return true;
+        }
+
+        Transform bip = BipLocator.FindRoot();
+        bool perto = bip != null && Vector3.Distance(bip.position, transform.position) <= keyOpenDistance;
+        if (perto)
+        {
+            Debug.Log("Bip usou a chave do labirinto: portão abrindo.", this);
+        }
+
+        return perto;
     }
 
     private string TextoDaPlaca()
     {
+        if (requisito == Requisito.ChaveDoLabirinto)
+        {
+            return QuestFlags.HasMazeKey
+                ? "CHAVE ENCONTRADA\n<size=34>Aproxime-se para abrir o portão</size>"
+                : "PORTÃO TRANCADO\n<size=34>Encontre a chave escondida no labirinto</size>";
+        }
+
         if (!QuestFlags.HasLightPulse)
         {
             return "PORTÃO FECHADO\n<size=34>Fale com o Arcano Lumen (E)</size>";
@@ -127,7 +172,7 @@ public class PatioGate : MonoBehaviour
 
         Transform bip = BipLocator.FindRoot();
         bool perto = bip != null && Vector3.Distance(bip.position, transform.position) <= hintDistance;
-        bool visivel = perto && !QuestFlags.PulseTutorialDone;
+        bool visivel = perto && !opened && openProgress <= 0f;
         hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, visivel ? 1f : 0f, Time.deltaTime * 3f);
         if (hintGroup.alpha <= 0f)
         {

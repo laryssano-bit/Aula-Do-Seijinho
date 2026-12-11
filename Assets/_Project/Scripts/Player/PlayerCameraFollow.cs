@@ -228,6 +228,18 @@ public class PlayerCameraFollow : MonoBehaviour
         initialized = true;
     }
 
+    // Usado por cinemáticas: ao devolver a câmera, ela já mira nesta direção.
+    public void ApontarPara(Vector3 direcao, float novoPitch = 10f)
+    {
+        direcao.y = 0f;
+        if (direcao.sqrMagnitude > 0.0001f)
+        {
+            yaw = Quaternion.LookRotation(direcao, Vector3.up).eulerAngles.y;
+        }
+
+        pitch = novoPitch;
+    }
+
     // O Cinemachine (free-look e mira antiga) brigava com esta câmera, movendo-a
     // duas vezes por quadro. Com a câmera no ombro, ele fica desligado.
     private void DesligarCinemachine()
