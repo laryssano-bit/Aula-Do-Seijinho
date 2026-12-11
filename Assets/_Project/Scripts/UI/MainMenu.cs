@@ -60,6 +60,19 @@ public class MainMenu : MonoBehaviour
         optionsButton.onClick.AddListener(AbrirOpcoes);
         quitButton.onClick.AddListener(Sair);
         backButton.onClick.AddListener(FecharOpcoes);
+
+        // O tutorial agora é jogado na vila (VillageTutorial): o botão TUTORIAL
+        // da tela de título some.
+        if (tutorialButton != null)
+        {
+            Transform raizDoBotao = tutorialButton.transform.parent != null &&
+                                    tutorialButton.transform.parent.name == "Botao_Tutorial"
+                ? tutorialButton.transform.parent
+                : tutorialButton.transform;
+            raizDoBotao.gameObject.SetActive(false);
+            tutorialButton = null;
+        }
+
         if (tutorialButton != null)
         {
             tutorialButton.onClick.AddListener(AbrirTutorial);

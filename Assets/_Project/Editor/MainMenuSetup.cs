@@ -93,15 +93,8 @@ public static class MainMenuSetup
             botoes.Add(CriarBotaoSobreArte(nome, px, arteRect, uiSprite));
         }
 
-        // Quinto botão, desenhado (a arte só tem quatro): TUTORIAL, abaixo do SAIR.
-        Texture2D pixels = LerPixels();
-        Button tutorial = CriarBotaoTutorial(arteRect, uiSprite, pixels);
-        if (pixels != null)
-        {
-            Object.DestroyImmediate(pixels);
-        }
-
-        botoes.Add(tutorial);
+        // Sem botão TUTORIAL: o tutorial é jogado na vila (VillageTutorial).
+        Button tutorial = null;
 
         // Navegação de cima para baixo (pula o CONTINUAR quando ele está apagado).
         foreach (Button b in botoes)

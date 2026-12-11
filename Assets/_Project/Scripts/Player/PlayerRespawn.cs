@@ -29,8 +29,8 @@ public class PlayerRespawn : MonoBehaviour
     // batalha com o Imperador Rubro começa. A 1ª morte depois disso faz o Bip
     // renascer ali, com o chefe mantendo vida e fase; a 2ª reinicia tudo.
     [Header("Checkpoint da Forja Carmesim")]
-    [Tooltip("Quantos metros para fora da arena o Bip renasce (na entrada da Forja).")]
-    public float checkpointRecuo = 1.5f;
+    [Tooltip("Quantos metros para dentro da arena o Bip renasce (na entrada da Forja, já do lado trancado).")]
+    public float checkpointRecuo = 2.5f;
     private BossController chefe;
     private bool checkpointAtivo;
     private Vector3 checkpointPosicao;
@@ -225,7 +225,7 @@ public class PlayerRespawn : MonoBehaviour
         }
 
         paraDentro = paraDentro.sqrMagnitude > 0.0001f ? paraDentro.normalized : bipRoot.forward;
-        checkpointPosicao = temPosicaoFora ? entrada - paraDentro * checkpointRecuo : entrada;
+        checkpointPosicao = temPosicaoFora ? entrada + paraDentro * checkpointRecuo : entrada;
         checkpointRotacao = Quaternion.LookRotation(paraDentro, Vector3.up);
         checkpointAtivo = true;
         mortesNoChefe = 0;

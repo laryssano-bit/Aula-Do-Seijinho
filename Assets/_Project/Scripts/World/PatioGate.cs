@@ -43,6 +43,37 @@ public class PatioGate : MonoBehaviour
 
     public bool IsOpen => opened;
 
+    // Trancado por fora (ex.: luta com o chefe): a grade sobe e não abre mais
+    // até Destrancar.
+    private bool trancado;
+    private float fecharTempo = 0.6f;
+
+    public bool IsLocked => trancado;
+
+    public void Trancar(float tempo = 0.6f)
+    {
+        trancado = true;
+        fecharTempo = Mathf.Max(0.05f, tempo);
+        opened = false;
+        foreach (Collider c in gradeColliders)
+        {
+            if (c != null)
+            {
+                c.enabled = true;
+            }
+        }
+
+        if (obstacle != null)
+        {
+            obstacle.enabled = true;
+        }
+    }
+
+    public void Destrancar()
+    {
+        trancado = false;
+    }
+
     private void Awake()
     {
         if (grade == null)
@@ -72,6 +103,18 @@ public class PatioGate : MonoBehaviour
 
     private void Update()
     {
+        if (trancado)
+        {
+            if (openProgress > 0f)
+            {
+                openProgress = Mathf.MoveTowards(openProgress, 0f, Time.deltaTime / fecharTempo);
+                AplicarAbertura();
+            }
+
+            AtualizarPlaca();
+            return;
+        }
+
         if (Liberado() && openProgress < 1f)
         {
             openProgress = Mathf.MoveTowards(openProgress, 1f, Time.deltaTime / Mathf.Max(0.01f, openTime));
@@ -172,7 +215,7 @@ public class PatioGate : MonoBehaviour
 
         Transform bip = BipLocator.FindRoot();
         bool perto = bip != null && Vector3.Distance(bip.position, transform.position) <= hintDistance;
-        bool visivel = perto && !opened && openProgress <= 0f;
+        bool visivel = perto && !opened && openProgress <= 0f && !trancado;
         hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, visivel ? 1f : 0f, Time.deltaTime * 3f);
         if (hintGroup.alpha <= 0f)
         {

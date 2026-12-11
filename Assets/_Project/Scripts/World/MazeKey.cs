@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Chave escondida no labirinto. Modelo simples feito por código (argola,
-// haste e dentes dourados), girando e flutuando com um brilho fraco. O Bip
+// haste e dentes dourados), girando e flutuando, sem brilho. A cada novo jogo ela aparece numa
+// célula aleatória do labirinto (a mesma ao CONTINUAR). O Bip
 // pega ao encostar: QuestFlags.HasMazeKey fica verdadeiro, o jogo salva e um
 // aviso aparece na tela. O portão no fim do labirinto (PatioGate com requisito
 // ChaveDoLabirinto) só abre com ela.
@@ -30,7 +31,55 @@ public class MazeKey : MonoBehaviour
             return;
         }
 
+        PosicaoAleatoria();
         MontarModelo();
+    }
+
+    [Header("Posição aleatória")]
+    [Tooltip("Grade do labirinto (igual à do LabirintoSetup).")]
+    public int mazeColumns = 7;
+    public int mazeRows = 6;
+    public float mazeCell = 4f;
+
+    // Chave do PlayerPrefs com a célula sorteada. GameSave.Apagar (Jogar,
+    // vitória, percurso reiniciado) a remove, então cada jogo novo sorteia outra.
+    public const string CelulaPref = "bip.save.chaveCelula";
+
+    // Põe a chave no centro de uma célula sorteada (longe da entrada e da saída).
+    private void PosicaoAleatoria()
+    {
+        Transform raiz = transform.parent;
+        Transform chao = raiz != null ? raiz.Find("Chao_Labirinto") : null;
+        Renderer piso = chao != null ? chao.GetComponent<Renderer>() : null;
+        if (piso == null || mazeColumns < 2 || mazeRows < 2)
+        {
+            Debug.LogWarning("Chave do labirinto: não achei o Chao_Labirinto; fica na posição da cena.", this);
+            return;
+        }
+
+        int total = mazeColumns * mazeRows;
+        int celula = PlayerPrefs.GetInt(CelulaPref, -1);
+        if (celula < 0 || celula >= total)
+        {
+            int entrada = mazeColumns / 2;                       // linha 0
+            int saida = (mazeRows - 1) * mazeColumns + mazeColumns / 2; // última linha
+            do
+            {
+                celula = Random.Range(0, total);
+            }
+            while (celula == entrada || celula == saida || celula == entrada + mazeColumns);
+
+            PlayerPrefs.SetInt(CelulaPref, celula);
+            PlayerPrefs.Save();
+        }
+
+        Bounds b = piso.bounds;
+        float x0 = b.center.x - mazeColumns * mazeCell * 0.5f;
+        float z0 = b.center.z - mazeRows * mazeCell * 0.5f;
+        int coluna = celula % mazeColumns;
+        int linha = celula / mazeColumns;
+        transform.position = new Vector3(x0 + (coluna + 0.5f) * mazeCell, b.max.y, z0 + (linha + 0.5f) * mazeCell);
+        Debug.Log($"Chave do labirinto sorteada na célula ({coluna}, {linha}).", this);
     }
 
     private void Update()
@@ -90,8 +139,8 @@ public class MazeKey : MonoBehaviour
             material.color = keyColor;
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0.9f);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.75f);
-            material.EnableKeyword("_EMISSION");
-            if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", keyColor * 0.6f);
+            // Sem brilho: nada de emissão nem luz, a chave precisa ser procurada.
+            material.DisableKeyword("_EMISSION");
         }
 
         modelo = new GameObject("Chave_Modelo").transform;
@@ -106,14 +155,6 @@ public class MazeKey : MonoBehaviour
         // Dentes.
         Peca(PrimitiveType.Cube, new Vector3(0.09f, -0.3f, 0f), new Vector3(0.12f, 0.06f, 0.06f), Quaternion.identity);
         Peca(PrimitiveType.Cube, new Vector3(0.07f, -0.18f, 0f), new Vector3(0.08f, 0.05f, 0.06f), Quaternion.identity);
-
-        // Brilho fraco: dá para achar olhando com atenção, mas não de longe.
-        Light luz = modelo.gameObject.AddComponent<Light>();
-        luz.type = LightType.Point;
-        luz.color = keyColor;
-        luz.range = 3.5f;
-        luz.intensity = 1.5f;
-        luz.shadows = LightShadows.None;
     }
 
     private void Peca(PrimitiveType tipo, Vector3 pos, Vector3 escala, Quaternion rot)

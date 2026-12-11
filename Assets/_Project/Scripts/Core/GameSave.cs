@@ -20,6 +20,7 @@ public static class GameSave
         QuestFlags.PulseTutorialDone = false;
         QuestFlags.BossDefeated = false;
         QuestFlags.HasMazeKey = false;
+        QuestFlags.VillageTutorialDone = false;
         carregarAoAbrir = false;
         SceneManager.LoadScene(cenaDoJogo);
     }
@@ -54,16 +55,19 @@ public static class GameSave
         PlayerPrefs.SetInt(Prefixo + "tutorial", QuestFlags.PulseTutorialDone ? 1 : 0);
         PlayerPrefs.SetInt(Prefixo + "chefe", QuestFlags.BossDefeated ? 1 : 0);
         PlayerPrefs.SetInt(Prefixo + "chave", QuestFlags.HasMazeKey ? 1 : 0);
+        PlayerPrefs.SetInt(Prefixo + "treinoVila", QuestFlags.VillageTutorialDone ? 1 : 0);
         PlayerPrefs.Save();
     }
 
     public static void Apagar()
     {
-        foreach (string chave in new[] { "existe", "cena", "x", "y", "z", "giro", "pulso", "tutorial", "chefe", "chave" })
+        foreach (string chave in new[] { "existe", "cena", "x", "y", "z", "giro", "pulso", "tutorial", "chefe", "chave", "treinoVila" })
         {
             PlayerPrefs.DeleteKey(Prefixo + chave);
         }
 
+        // Posição sorteada da chave do labirinto: o próximo jogo sorteia outra.
+        PlayerPrefs.DeleteKey(MazeKey.CelulaPref);
         PlayerPrefs.Save();
     }
 
@@ -97,6 +101,9 @@ public static class GameSave
         QuestFlags.PulseTutorialDone = PlayerPrefs.GetInt(Prefixo + "tutorial", 0) == 1;
         QuestFlags.BossDefeated = PlayerPrefs.GetInt(Prefixo + "chefe", 0) == 1;
         QuestFlags.HasMazeKey = PlayerPrefs.GetInt(Prefixo + "chave", 0) == 1;
+        // Saves antigos (sem a chave) com o pátio já liberado contam como treinados.
+        QuestFlags.VillageTutorialDone = PlayerPrefs.GetInt(Prefixo + "treinoVila",
+            QuestFlags.PulseTutorialDone ? 1 : 0) == 1;
 
         Vector3 posicao = new Vector3(
             PlayerPrefs.GetFloat(Prefixo + "x"),

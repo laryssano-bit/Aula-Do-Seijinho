@@ -219,7 +219,7 @@ public static class Aula2Setup
         aimCombat.enemyLayer = 1 << enemyLayer;
         aimCombat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
         aimCombat.meleeHitDamage = 10;
-        aimCombat.pulseCooldown = 1f;
+        aimCombat.pulseShotCooldown = 0.5f;
         aimCombat.pulseSpeed = 18f;
 
         EditorUtility.SetDirty(aimCamera);
@@ -364,7 +364,7 @@ public static class Aula2Setup
         combat.aimReticle = CriarMiraDoMouse(bipMovement.gameObject.scene);
         combat.meleeHitboxSize = new Vector3(1.6f, 1.8f, 1.4f);
         combat.meleeHitDamage = 10;
-        combat.pulseCooldown = 1f;
+        combat.pulseShotCooldown = 0.5f;
         combat.pulseSpeed = 18f;
         EditorUtility.SetDirty(combat);
         PrefabUtility.RecordPrefabInstancePropertyModifications(combat);

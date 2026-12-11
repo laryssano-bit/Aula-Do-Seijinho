@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // Tela de Game Over mostrada quando o Bip morre (arte em Resources/UI/GameOver_Fundo).
 // Os botões desenhados na arte viram áreas clicáveis:
 //  - CONTINUE: recomeça, com o Bip de volta ao ponto de spawn e vida cheia;
-//  - QUIT (à direita): sai do jogo.
+//  - BACK TO TITLE (à direita): volta para a tela inicial (MainMenu).
 // O jogo fica pausado enquanto a tela está aberta. Montada por código; o
 // PlayerRespawn chama Show() e espera a escolha.
 public class GameOverScreen : MonoBehaviour
@@ -20,6 +20,8 @@ public class GameOverScreen : MonoBehaviour
     public static bool Showing { get; private set; }
 
     public float fadeTime = 0.6f;
+    [Tooltip("Cena da tela inicial, aberta pelo botão BACK TO TITLE.")]
+    public string menuScene = "MainMenu";
 
     private CanvasGroup grupo;
     private Button botaoContinuar;
@@ -48,7 +50,7 @@ public class GameOverScreen : MonoBehaviour
     }
 
     // Mostra a tela e espera o jogador escolher. Só volta se ele escolher
-    // CONTINUE (sair fecha o jogo). aoContinuar roda com a tela ainda cobrindo
+    // CONTINUE (BACK TO TITLE carrega a tela inicial). aoContinuar roda com a tela ainda cobrindo
     // tudo (ex.: levar o Bip ao spawn sem o jogador ver o teleporte).
     public IEnumerator Show(System.Action aoContinuar = null)
     {
@@ -119,11 +121,10 @@ public class GameOverScreen : MonoBehaviour
         grupo.interactable = false;
         Time.timeScale = 1f;
         Showing = false;
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
+        // Volta para a tela inicial. O save anterior (de antes da morte) continua
+        // valendo para o CONTINUAR do menu.
+        Debug.Log("Game Over: voltando para a tela inicial.", this);
+        UnityEngine.SceneManagement.SceneManager.LoadScene(menuScene);
     }
 
     private void OnDestroy()
@@ -186,7 +187,7 @@ public class GameOverScreen : MonoBehaviour
         {
             // Sem a arte: rótulos simples para a tela continuar usável.
             Rotulo(botaoContinuar.transform, "CONTINUE");
-            Rotulo(botaoSair.transform, "SAIR");
+            Rotulo(botaoSair.transform, "BACK TO TITLE");
         }
     }
 

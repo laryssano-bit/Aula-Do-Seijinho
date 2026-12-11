@@ -29,7 +29,8 @@ public class PlayerAimCombat : MonoBehaviour
     public float meleeCooldown = 1f;
     [Tooltip("Mostra no Console quem cada golpe acertou.")]
     public bool logMeleeHits = true;
-    public float pulseCooldown = 1f;
+    [Tooltip("Tempo mínimo (s) entre dois disparos do Pulso de Luz.")]
+    public float pulseShotCooldown = 0.5f;
     public float pulseSpeed = 18f;
     public float aimDistance = 100f;
 
@@ -316,7 +317,7 @@ public class PlayerAimCombat : MonoBehaviour
         pulseObject.transform.rotation = Quaternion.LookRotation(shotDirection.normalized, Vector3.up);
         pulse.SetAimTarget(aimedHealth);
         body.linearVelocity = shotDirection.normalized * pulseSpeed;
-        nextPulseTime = Time.time + pulseCooldown;
+        nextPulseTime = Time.time + pulseShotCooldown;
     }
 
     private void OnDisable()
