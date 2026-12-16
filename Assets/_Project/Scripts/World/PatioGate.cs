@@ -28,7 +28,19 @@ public class PatioGate : MonoBehaviour
     [Header("Placa de instruções")]
     public bool showHint = true;
     public float hintDistance = 16f;
+    [Tooltip("Altura máxima da placa (m). Ela fica na altura dos olhos, abaixo disto.")]
     public float hintHeight = 4.5f;
+
+    // Placa: tamanho do painel (unidades de UI) e escala no mundo. A escala
+    // cabe na largura do portão, para a placa não entrar nas paredes.
+    private const float PlacaLargura = 820f;
+    private const float PlacaAltura = 200f;
+    private const float PlacaEscalaMinima = 0.0028f;
+    private const float PlacaEscalaMaxima = 0.0045f;
+    private const float PlacaMargemLateral = 0.3f;
+    // Na altura dos olhos e um pouco à frente da grade, do lado do Bip.
+    private const float PlacaAlturaDosOlhos = 2.4f;
+    private const float PlacaAfastamento = 0.7f;
 
     private Vector3 closedPosition;
     private float openProgress;
@@ -230,7 +242,14 @@ public class PatioGate : MonoBehaviour
 
         if (cachedCamera != null)
         {
+            // Fica do lado da grade em que está a câmera, sem atravessar a grade.
+            Vector3 frente = transform.forward;
+            frente.y = 0f;
+            frente.Normalize();
+            float lado = Vector3.Dot(cachedCamera.transform.position - transform.position, frente) >= 0f ? 1f : -1f;
             Transform placa = hintCanvas.transform;
+            placa.position = transform.position + Vector3.up * Mathf.Min(PlacaAlturaDosOlhos, hintHeight) +
+                             frente * (lado * PlacaAfastamento);
             placa.rotation = Quaternion.LookRotation(placa.position - cachedCamera.transform.position, Vector3.up);
         }
     }
@@ -239,13 +258,13 @@ public class PatioGate : MonoBehaviour
     {
         GameObject placa = new GameObject("Placa_Portao", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
         placa.transform.SetParent(transform, false);
-        placa.transform.position = transform.position + Vector3.up * hintHeight;
-        placa.transform.localScale = Vector3.one * 0.01f / Mathf.Max(0.0001f, transform.lossyScale.x);
+        placa.transform.position = transform.position + Vector3.up * Mathf.Min(PlacaAlturaDosOlhos, hintHeight);
+        placa.transform.localScale = Vector3.one * EscalaDaPlaca() / Mathf.Max(0.0001f, transform.lossyScale.x);
 
         hintCanvas = placa.GetComponent<Canvas>();
         hintCanvas.renderMode = RenderMode.WorldSpace;
         RectTransform rect = (RectTransform)placa.transform;
-        rect.sizeDelta = new Vector2(900f, 180f);
+        rect.sizeDelta = new Vector2(PlacaLargura, PlacaAltura);
         hintGroup = placa.GetComponent<CanvasGroup>();
         hintGroup.alpha = 0f;
         hintGroup.interactable = false;
@@ -259,6 +278,8 @@ public class PatioGate : MonoBehaviour
         GameObject textoObj = new GameObject("Texto", typeof(RectTransform), typeof(Text), typeof(Outline));
         textoObj.transform.SetParent(placa.transform, false);
         Esticar((RectTransform)textoObj.transform);
+        ((RectTransform)textoObj.transform).offsetMin = new Vector2(20f, 10f);
+        ((RectTransform)textoObj.transform).offsetMax = new Vector2(-20f, -10f);
         hintText = textoObj.GetComponent<Text>();
         hintText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         hintText.fontSize = 48;
@@ -266,9 +287,19 @@ public class PatioGate : MonoBehaviour
         hintText.alignment = TextAnchor.MiddleCenter;
         hintText.color = new Color(0.55f, 0.92f, 1f);
         hintText.supportRichText = true;
-        hintText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        hintText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        hintText.verticalOverflow = VerticalWrapMode.Overflow;
         hintText.raycastTarget = false;
         textoObj.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+    }
+
+    // Escala no mundo que faz a placa caber na largura da grade.
+    private float EscalaDaPlaca()
+    {
+        BoxCollider bloqueio = grade != null ? grade.GetComponent<BoxCollider>() : null;
+        float larguraDoPortao = bloqueio != null ? bloqueio.size.x * transform.lossyScale.x : PlacaLargura * PlacaEscalaMaxima;
+        float escala = (larguraDoPortao - PlacaMargemLateral) / PlacaLargura;
+        return Mathf.Clamp(escala, PlacaEscalaMinima, PlacaEscalaMaxima);
     }
 
     private static void Esticar(RectTransform rect)

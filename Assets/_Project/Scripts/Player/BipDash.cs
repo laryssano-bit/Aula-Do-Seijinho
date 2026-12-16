@@ -13,8 +13,8 @@ using UnityEngine.SceneManagement;
 public class BipDash : MonoBehaviour
 {
     [Header("Investida")]
-    public float distance = 5f;
-    public float duration = 0.2f;
+    public float distance = 8f;
+    public float duration = 0.26f;
     public float cooldown = 0.8f;
     [Tooltip("Invulnerabilidade extra depois da investida.")]
     public float extraInvulnerability = 0.08f;

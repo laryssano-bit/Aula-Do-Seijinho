@@ -114,6 +114,7 @@ public class VictoryScreen : MonoBehaviour
         grupo.blocksRaycasts = true;
         grupo.interactable = true;
         Selecionar(botaoMenu);
+        StartCoroutine(MostrarCreditos());
 
         while (!saindo)
         {
@@ -203,6 +204,78 @@ public class VictoryScreen : MonoBehaviour
         {
             Rotulo(botaoMenu.transform, "MENU PRINCIPAL");
         }
+
+        creditos = CriarCreditos(arte.transform);
+    }
+
+    // Créditos no canto superior esquerdo da arte (área livre, só engrenagens).
+    private const string CreditsText =
+        "<size=32><color=#FFD27A>CRÉDITOS</color></size>\n" +
+        "Desenvolvido por <b>Laryssa</b>\n" +
+        "Projeto por <b>Eduardo Seiji</b>";
+    private static readonly Rect CreditsArea = new Rect(28f, 26f, 330f, 118f); // pixels da arte, y de cima
+    private const float CreditsDelay = 0.8f;
+    private const float CreditsFadeTime = 1.2f;
+
+    private CanvasGroup creditos;
+
+    private static CanvasGroup CriarCreditos(Transform arte)
+    {
+        GameObject painel = new GameObject("Creditos", typeof(RectTransform), typeof(Image), typeof(Outline),
+            typeof(CanvasGroup));
+        painel.transform.SetParent(arte, false);
+        RectTransform rect = (RectTransform)painel.transform;
+        rect.anchorMin = new Vector2(CreditsArea.xMin / ArtWidth, 1f - CreditsArea.yMax / ArtHeight);
+        rect.anchorMax = new Vector2(CreditsArea.xMax / ArtWidth, 1f - CreditsArea.yMin / ArtHeight);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+
+        Image fundo = painel.GetComponent<Image>();
+        fundo.color = new Color(0.02f, 0.05f, 0.1f, 0.72f);
+        fundo.raycastTarget = false;
+        Outline borda = painel.GetComponent<Outline>();
+        borda.effectColor = new Color(0.35f, 0.85f, 1f, 0.8f);
+        borda.effectDistance = new Vector2(2f, -2f);
+
+        GameObject textoObj = new GameObject("Texto", typeof(RectTransform), typeof(Text), typeof(Shadow));
+        textoObj.transform.SetParent(painel.transform, false);
+        RectTransform rt = (RectTransform)textoObj.transform;
+        Esticar(rt);
+        rt.offsetMin = new Vector2(16f, 8f);
+        rt.offsetMax = new Vector2(-16f, -8f);
+        Text texto = textoObj.GetComponent<Text>();
+        texto.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        texto.fontSize = 28;
+        texto.lineSpacing = 1.1f;
+        texto.horizontalOverflow = HorizontalWrapMode.Overflow;
+        texto.alignment = TextAnchor.MiddleLeft;
+        texto.color = Color.white;
+        texto.supportRichText = true;
+        texto.raycastTarget = false;
+        texto.text = CreditsText;
+        textoObj.GetComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+
+        CanvasGroup grupoCreditos = painel.GetComponent<CanvasGroup>();
+        grupoCreditos.alpha = 0f;
+        grupoCreditos.interactable = false;
+        grupoCreditos.blocksRaycasts = false;
+        return grupoCreditos;
+    }
+
+    // Os créditos surgem logo depois da tela de vitória.
+    private IEnumerator MostrarCreditos()
+    {
+        for (float t = 0f; t < CreditsDelay; t += Time.unscaledDeltaTime)
+        {
+            yield return null;
+        }
+
+        for (float t = 0f; t < CreditsFadeTime; t += Time.unscaledDeltaTime)
+        {
+            creditos.alpha = t / CreditsFadeTime;
+            yield return null;
+        }
+
+        creditos.alpha = 1f;
     }
 
     private static Sprite CarregarArte()

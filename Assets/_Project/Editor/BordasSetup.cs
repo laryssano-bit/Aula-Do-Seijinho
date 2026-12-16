@@ -51,7 +51,7 @@ public static class BordasSetup
         Physics.SyncTransforms();
         CriarParedesDoCorredor(cena, relatorio);
         Physics.SyncTransforms();
-        CriarParedesInvisiveis(cena, relatorio);
+        FecharBordas(cena, relatorio, InvisibleRootName, AlturaInvisivel, null);
         Physics.SyncTransforms();
         LabirintoSetup.RefazerNavMesh(cena, relatorio);
 
@@ -241,7 +241,9 @@ public static class BordasSetup
         return false;
     }
 
-    private static void CriarParedesInvisiveis(Scene cena, StringBuilder relatorio)
+    // Fecha toda borda aberta do chão andável. material == null: paredes invisíveis
+    // (só colisão, layer Ignore Raycast); com material: paredes visíveis e sólidas.
+    internal static void FecharBordas(Scene cena, StringBuilder relatorio, string nomeRaiz, float altura, Material material)
     {
         var chaos = new List<Collider>();
         foreach (GameObject r in cena.GetRootGameObjects())
@@ -291,9 +293,9 @@ public static class BordasSetup
             }
         }
 
-        GameObject raiz = new GameObject(InvisibleRootName);
+        GameObject raiz = new GameObject(nomeRaiz);
         SceneManager.MoveGameObjectToScene(raiz, cena);
-        Undo.RegisterCreatedObjectUndo(raiz, "Criar paredes invisíveis");
+        Undo.RegisterCreatedObjectUndo(raiz, "Criar paredes das bordas");
 
         int segmentos = 0;
         float metros = 0f;
@@ -343,7 +345,7 @@ public static class BordasSetup
                     }
                     else if (inicio >= 0)
                     {
-                        CriarSegmento(raiz.transform, area, a, inicio, s - 1, d, base_, ref segmentos, ref metros);
+                        CriarSegmento(raiz.transform, area, a, inicio, s - 1, d, base_, altura, material, ref segmentos, ref metros);
                         inicio = -1;
                         base_ = float.MaxValue;
                     }
@@ -351,8 +353,8 @@ public static class BordasSetup
             }
         }
 
-        relatorio.AppendLine($"Paredes invisíveis: {segmentos} trecho(s), {metros:F0} m de borda aberta fechada " +
-                             $"({chaos.Count} chão(s) mapeado(s), altura {AlturaInvisivel} m).");
+        relatorio.AppendLine($"Paredes {(material == null ? "invisíveis" : "visíveis")} nas bordas: {segmentos} trecho(s), {metros:F0} m de borda aberta fechada " +
+                             $"({chaos.Count} chão(s) mapeado(s), altura {altura:F1} m).");
     }
 
     private static Vector3 CentroDaBorda(Bounds area, int i, int j, Vector2Int d, float y)
@@ -363,7 +365,7 @@ public static class BordasSetup
     }
 
     private static void CriarSegmento(Transform pai, Bounds area, int linha, int de, int ate, Vector2Int d,
-        float baseY, ref int segmentos, ref float metros)
+        float baseY, float altura, Material material, ref int segmentos, ref float metros)
     {
         bool bordaEmX = d.x != 0;
         int i0 = bordaEmX ? linha : de, j0 = bordaEmX ? de : linha;
@@ -373,9 +375,25 @@ public static class BordasSetup
         float comprimento = (ate - de + 1) * CelulaGrade;
 
         // Um pouco para fora do chão, para não roubar área andável.
-        Vector3 fora = new Vector3(d.x, 0f, d.y) * (EspessuraInvisivel * 0.5f);
+        bool visivel = material != null;
+        float espessura = visivel ? LabirintoSetup.Espessura : EspessuraInvisivel;
+        Vector3 fora = new Vector3(d.x, 0f, d.y) * (espessura * 0.5f);
         Vector3 centro = (a + b) * 0.5f + fora;
-        centro.y = baseY + AlturaInvisivel * 0.5f - 0.5f;
+
+        if (visivel)
+        {
+            // Parede sólida com o material das paredes do Pátio, base no chão.
+            centro.y = baseY + altura * 0.5f;
+            Vector3 tamanho = bordaEmX
+                ? new Vector3(espessura, altura, comprimento + espessura)
+                : new Vector3(comprimento + espessura, altura, espessura);
+            LabirintoSetup.Cubo($"Borda_{segmentos + 1:000}", pai, centro, tamanho, material, true);
+            segmentos++;
+            metros += comprimento;
+            return;
+        }
+
+        centro.y = baseY + altura * 0.5f - 0.5f;
 
         GameObject parede = new GameObject($"Invisivel_{segmentos + 1:000}");
         parede.layer = 2; // Ignore Raycast: não atrapalha câmera nem tiros
@@ -383,8 +401,8 @@ public static class BordasSetup
         parede.transform.position = centro;
         BoxCollider box = parede.AddComponent<BoxCollider>();
         box.size = bordaEmX
-            ? new Vector3(EspessuraInvisivel, AlturaInvisivel + 1f, comprimento)
-            : new Vector3(comprimento, AlturaInvisivel + 1f, EspessuraInvisivel);
+            ? new Vector3(EspessuraInvisivel, altura + 1f, comprimento)
+            : new Vector3(comprimento, altura + 1f, EspessuraInvisivel);
         NavMeshModifier mod = parede.AddComponent<NavMeshModifier>();
         mod.overrideArea = true;
         mod.area = NavMesh.GetAreaFromName("Not Walkable");
