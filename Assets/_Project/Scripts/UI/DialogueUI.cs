@@ -65,7 +65,7 @@ public class DialogueUI : MonoBehaviour
     {
         if (dialoguePanel.activeSelf &&
             Time.frameCount > lastTransitionFrame &&
-            (interactAction.WasPressedThisFrame() ||
+            (interactAction.WasPressedThisFrame() || TouchControls.TocouNaTela ||
              (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)))
         {
             Avancar();

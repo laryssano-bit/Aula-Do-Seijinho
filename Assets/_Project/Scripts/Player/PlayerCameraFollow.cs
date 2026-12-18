@@ -177,9 +177,12 @@ public class PlayerCameraFollow : MonoBehaviour
 
         bool jogando = MenusFechados();
         MiraTravada = jogando;
+        Vector2 toque = TouchLookArea.Consumir(); // lido sempre, para não acumular nos menus
         if (jogando)
         {
-            if (Mouse.current != null && Application.isFocused)
+            yaw += toque.x;
+            pitch -= toque.y;
+            if (Mouse.current != null && Application.isFocused && !TouchControls.Ativo)
             {
                 Vector2 delta = Mouse.current.delta.ReadValue();
                 yaw += delta.x * mouseSensitivity;
@@ -392,7 +395,7 @@ public class PlayerCameraFollow : MonoBehaviour
         }
 
         // Mira travada: cursor preso no centro e escondido; com menus abertos, livre.
-        bool travar = overShoulder && Application.isFocused && MenusFechados();
+        bool travar = overShoulder && Application.isFocused && MenusFechados() && !TouchControls.Ativo;
         Cursor.lockState = travar ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !travar;
     }

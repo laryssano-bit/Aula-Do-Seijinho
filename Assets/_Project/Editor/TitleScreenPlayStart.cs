@@ -35,7 +35,9 @@ public static class TitleScreenPlayStart
 
     private static void Aplicar()
     {
-        if (!Ligado)
+        // Com o menu da beta aberto, o Play testa ele mesmo.
+        bool menuDaBeta = EditorSceneManager.GetActiveScene().path == BetaSetup.ScenePath;
+        if (!Ligado || menuDaBeta)
         {
             EditorSceneManager.playModeStartScene = null;
             return;

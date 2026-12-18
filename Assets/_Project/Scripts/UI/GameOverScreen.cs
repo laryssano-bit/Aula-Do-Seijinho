@@ -52,8 +52,11 @@ public class GameOverScreen : MonoBehaviour
     // Mostra a tela e espera o jogador escolher. Só volta se ele escolher
     // CONTINUE (BACK TO TITLE carrega a tela inicial). aoContinuar roda com a tela ainda cobrindo
     // tudo (ex.: levar o Bip ao spawn sem o jogador ver o teleporte).
-    public IEnumerator Show(System.Action aoContinuar = null)
+    // derrotaFinal: acabou a segunda chance contra o chefe; o botão da tela
+    // inicial já vem selecionado, para um Enter/A por reflexo não recomeçar tudo.
+    public IEnumerator Show(System.Action aoContinuar = null, bool derrotaFinal = false)
     {
+        Button padrao = derrotaFinal ? botaoSair : botaoContinuar;
         Showing = true;
         escolheuContinuar = false;
         escalaDeTempoAnterior = Time.timeScale > 0f ? Time.timeScale : 1f;
@@ -71,16 +74,16 @@ public class GameOverScreen : MonoBehaviour
         grupo.alpha = 1f;
         grupo.blocksRaycasts = true;
         grupo.interactable = true;
-        Selecionar(botaoContinuar);
+        Selecionar(padrao);
 
         while (!escolheuContinuar)
         {
-            // Teclado/controle: se nada estiver selecionado, volta ao CONTINUE.
+            // Teclado/controle: se nada estiver selecionado, volta ao botão padrão.
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null &&
                 (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame ||
                  Gamepad.current != null && Gamepad.current.dpad.ReadValue() != Vector2.zero))
             {
-                Selecionar(botaoContinuar);
+                Selecionar(padrao);
             }
 
             yield return null;

@@ -150,7 +150,7 @@ public class IntroCutscene : MonoBehaviour
         if ((k != null && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame ||
                            k.numpadEnterKey.wasPressedThisFrame)) ||
             (g != null && g.buttonSouth.wasPressedThisFrame) ||
-            (m != null && m.leftButton.wasPressedThisFrame))
+            (m != null && m.leftButton.wasPressedThisFrame) || TouchControls.TocouNaTela)
         {
             avancar = true;
         }
@@ -220,7 +220,9 @@ public class IntroCutscene : MonoBehaviour
         dica.fontSize = 22;
         dica.alignment = TextAnchor.LowerRight;
         dica.color = new Color(1f, 1f, 1f, 0.6f);
-        dica.text = "Clique / Enter / A: avançar     Esc / B: pular";
+        dica.text = TouchControls.Ativo
+            ? "Toque para avançar"
+            : "Clique / Enter / A: avançar     Esc / B: pular";
         dica.raycastTarget = false;
         RectTransform rd = dica.rectTransform;
         rd.anchorMin = new Vector2(1f, 0f);

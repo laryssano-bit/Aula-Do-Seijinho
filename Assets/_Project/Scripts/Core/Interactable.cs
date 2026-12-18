@@ -74,6 +74,11 @@ public class Interactable : MonoBehaviour
             Debug.LogError("A ação Interact não foi encontrada no Input System. A tecla E continuará disponível como alternativa.", this);
         }
 
+        if (TouchControls.Ativo)
+        {
+            promptText.text = "Toque em FALAR para conversar";
+        }
+
         SetPromptVisible(false);
     }
 

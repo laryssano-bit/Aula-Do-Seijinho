@@ -14,9 +14,17 @@ public class BipStaminaBar : MonoBehaviour
     public Color exhaustedColor = new Color(0.85f, 0.45f, 0.1f, 0.75f);
     public Color deniedColor = new Color(1f, 0.2f, 0.15f, 1f);
     public Color trailColor = new Color(1f, 1f, 1f, 0.45f);
+    [Tooltip("Tamanho das barras de vida e stamina e dos ícones (1 = original).")]
+    public float hudScale = 1.5f;
     [Tooltip("Altura em relação à barra de vida.")]
     public float heightFraction = 0.6f;
     public float gap = 6f;
+
+    [Header("Ícones (vida e stamina)")]
+    public float healthIconSize = 30f;
+    public float staminaIconSize = 24f;
+    [Tooltip("Espaço entre o ícone e a barra.")]
+    public float iconGap = 8f;
 
     private BipStamina stamina;
     private RectTransform barra;
@@ -83,8 +91,23 @@ public class BipStaminaBar : MonoBehaviour
         barra = (RectTransform)transform;
         Color fundo = new Color(0.06f, 0.1f, 0.14f, 0.9f);
 
+        // Abre espaço à esquerda para os ícones, sem sair da margem do HUD.
+        float escala = Mathf.Max(0.5f, hudScale);
+        float iconeVida = healthIconSize * escala;
+        float iconeStamina = staminaIconSize * escala;
+        float coluna = Mathf.Max(iconeVida, iconeStamina);
+        float espacoDosIcones = coluna + iconGap;
+
         if (vida != null && vida.anchorMin == vida.anchorMax)
         {
+            // Cresce para a direita e para baixo: o canto de cima fica no lugar.
+            Vector2 aumento = vida.sizeDelta * (escala - 1f);
+            vida.sizeDelta += aumento;
+            vida.anchoredPosition += new Vector2(
+                aumento.x * vida.pivot.x + espacoDosIcones,
+                -aumento.y * (1f - vida.pivot.y));
+            HudIcons.Criar(vida, HudIcons.HealthPath, iconeVida, coluna, iconGap);
+
             // Mesma âncora/pivô/largura da vida, logo abaixo dela.
             float h = vida.rect.height;
             float hs = Mathf.Max(8f, h * heightFraction);
@@ -107,8 +130,8 @@ public class BipStaminaBar : MonoBehaviour
             // Sem barra de vida encontrada: canto superior esquerdo, onde ela fica.
             barra.anchorMin = barra.anchorMax = new Vector2(0f, 1f);
             barra.pivot = new Vector2(0f, 1f);
-            barra.sizeDelta = new Vector2(360f, 17f);
-            barra.anchoredPosition = new Vector2(32f, -66f);
+            barra.sizeDelta = new Vector2(360f, 17f) * escala;
+            barra.anchoredPosition = new Vector2(32f + espacoDosIcones, -66f);
         }
 
         Image imagemFundo = gameObject.AddComponent<Image>();
@@ -133,6 +156,8 @@ public class BipStaminaBar : MonoBehaviour
 
         Ajustar(rastro, 1f);
         Ajustar(preenchimento, 1f);
+
+        HudIcons.Criar(barra, HudIcons.StaminaPath, iconeStamina, coluna, iconGap);
     }
 
     private static RectTransform Retangulo(string nome, Transform pai)

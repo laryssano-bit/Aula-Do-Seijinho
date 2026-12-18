@@ -40,7 +40,7 @@ public static class VilaDecoracaoSetup
     private const float PoleHeight = 3.4f;
     private const float LampRange = 10f;
     private const float LampIntensity = 5f;
-    private const float GlobeGlow = 5f;      // brilho do globo da luminária (emissão)
+    private const float GlobeGlow = 9f;      // brilho do globo da luminária (emissão)
     private static readonly Color NavyBlue = new Color(0.12f, 0.22f, 0.62f);
 
     private const int GearPiles = 4;

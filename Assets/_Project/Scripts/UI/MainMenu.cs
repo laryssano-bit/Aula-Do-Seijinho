@@ -9,6 +9,8 @@ using UnityEngine.UI;
 // cada um há uma área clicável (Button) que brilha ao ser selecionada.
 // JOGAR: começa do zero. CONTINUAR: carrega o progresso salvo (apagado se não
 // houver). OPÇÕES: volume, tela cheia e qualidade. SAIR: fecha o jogo.
+// CRÉDITOS: mostra o painel de créditos (menu da beta, criado pelo BetaSetup).
+// Botões e painéis são opcionais: cada cena de menu liga só os que tem.
 // Funciona com mouse, teclado (setas + Enter, Esc volta) e controle (A / B).
 public class MainMenu : MonoBehaviour
 {
@@ -20,6 +22,11 @@ public class MainMenu : MonoBehaviour
     public Button continueButton;
     public Button optionsButton;
     public Button quitButton;
+
+    [Header("Créditos")]
+    public Button creditsButton;
+    public GameObject creditsPanel;
+    public Button creditsBackButton;
 
     [Header("Opções")]
     public GameObject optionsPanel;
@@ -55,11 +62,12 @@ public class MainMenu : MonoBehaviour
 
     private void Awake()
     {
-        playButton.onClick.AddListener(Jogar);
-        continueButton.onClick.AddListener(Continuar);
-        optionsButton.onClick.AddListener(AbrirOpcoes);
-        quitButton.onClick.AddListener(Sair);
-        backButton.onClick.AddListener(FecharOpcoes);
+        Ligar(playButton, StartGame);
+        Ligar(continueButton, Continuar);
+        Ligar(optionsButton, AbrirOpcoes);
+        Ligar(creditsButton, OpenCredits);
+        Ligar(quitButton, QuitGame);
+        Ligar(backButton, FecharOpcoes);
 
         // O tutorial agora é jogado na vila (VillageTutorial): o botão TUTORIAL
         // da tela de título some.
@@ -81,6 +89,11 @@ public class MainMenu : MonoBehaviour
             tutorialBackButton.onClick.AddListener(FecharTutorial);
         }
 
+        if (optionsPanel == null)
+        {
+            return; // menu sem opções (beta)
+        }
+
         qualityDropdown.ClearOptions();
         qualityDropdown.AddOptions(new System.Collections.Generic.List<string>(QualitySettings.names));
 
@@ -89,14 +102,35 @@ public class MainMenu : MonoBehaviour
         qualityDropdown.onValueChanged.AddListener(v => { GameOptions.Quality = v; });
     }
 
+    private static void Ligar(Button botao, UnityEngine.Events.UnityAction acao)
+    {
+        if (botao != null)
+        {
+            botao.onClick.AddListener(acao);
+        }
+    }
+
     private void Start()
     {
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        continueButton.interactable = GameSave.HasSave;
-        optionsPanel.SetActive(false);
+        if (continueButton != null)
+        {
+            continueButton.interactable = GameSave.HasSave;
+        }
+
+        if (optionsPanel != null)
+        {
+            optionsPanel.SetActive(false);
+        }
+
+        if (creditsPanel != null)
+        {
+            creditsPanel.SetActive(false);
+        }
+
         if (tutorialPanel != null)
         {
             tutorialPanel.SetActive(false);
@@ -113,10 +147,10 @@ public class MainMenu : MonoBehaviour
 
     private void Update()
     {
-        // Esc ou B fecha as opções.
+        // Esc ou B fecha as opções (os créditos se fecham no CreditsPanel).
         bool voltar = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
                       (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame);
-        if (voltar && optionsPanel.activeSelf)
+        if (voltar && OpcoesAbertas)
         {
             FecharOpcoes();
         }
@@ -145,17 +179,24 @@ public class MainMenu : MonoBehaviour
                            (Gamepad.current != null && Gamepad.current.leftStick.ReadValue().sqrMagnitude > 0.25f);
             if (navegou)
             {
-                Selecionar(optionsPanel.activeSelf ? volumeSlider
+                Selecionar(OpcoesAbertas ? volumeSlider
+                         : CreditosAbertos ? creditsBackButton
                          : TutorialAberto ? tutorialNextButton
                          : (Selectable)playButton);
             }
         }
     }
 
-    private void Jogar()
+    // Jogo novo: o GameSave.NewGame zera o progresso (QuestFlags, Checkpoint e
+    // jogo salvo) e carrega a cena do jogo.
+    public void StartGame()
     {
         if (saindo) return;
-        StartCoroutine(Trocar(() => GameSave.NewGame(gameScene), comCutscene: true));
+        StartCoroutine(Trocar(() =>
+        {
+            BipAwakening.Pedir(); // jogo novo começa com o Bip despertando
+            GameSave.NewGame(gameScene);
+        }, comCutscene: true));
     }
 
     private void Continuar()
@@ -188,19 +229,41 @@ public class MainMenu : MonoBehaviour
         Selecionar(optionsButton);
     }
 
-    private void Sair()
+    public void OpenCredits()
     {
-        if (saindo) return;
-        StartCoroutine(Trocar(() =>
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
-        }));
+        if (saindo || creditsPanel == null) return;
+        creditsPanel.SetActive(true);
+        DefinirMenuInterativo(false);
+        Selecionar(creditsBackButton);
     }
 
+    public void CloseCredits()
+    {
+        if (creditsPanel == null) return;
+        creditsPanel.SetActive(false);
+        DefinirMenuInterativo(true);
+        Selecionar(creditsButton);
+    }
+
+    // Fecha o jogo; no Editor, para o Play.
+    public void QuitGame()
+    {
+        if (saindo) return;
+        StartCoroutine(Trocar(CloseGame));
+    }
+
+    // Também usado pelo botão Sair do menu de pausa.
+    public static void CloseGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    private bool OpcoesAbertas => optionsPanel != null && optionsPanel.activeSelf;
+    private bool CreditosAbertos => creditsPanel != null && creditsPanel.activeSelf;
     private bool TutorialAberto => tutorialPanel != null && tutorialPanel.activeSelf;
 
     private void AbrirTutorial()
@@ -254,13 +317,19 @@ public class MainMenu : MonoBehaviour
     // Os botões do menu não respondem enquanto um painel está aberto.
     private void DefinirMenuInterativo(bool ligado)
     {
-        playButton.interactable = ligado;
-        continueButton.interactable = ligado && GameSave.HasSave;
-        optionsButton.interactable = ligado;
-        quitButton.interactable = ligado;
-        if (tutorialButton != null)
+        Habilitar(playButton, ligado);
+        Habilitar(continueButton, ligado && GameSave.HasSave);
+        Habilitar(optionsButton, ligado);
+        Habilitar(creditsButton, ligado);
+        Habilitar(quitButton, ligado);
+        Habilitar(tutorialButton, ligado);
+    }
+
+    private static void Habilitar(Button botao, bool ligado)
+    {
+        if (botao != null)
         {
-            tutorialButton.interactable = ligado;
+            botao.interactable = ligado;
         }
     }
 

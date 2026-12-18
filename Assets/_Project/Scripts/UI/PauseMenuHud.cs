@@ -16,7 +16,7 @@ public class PauseMenuHud : MonoBehaviour
 
     // Verdadeiro com o jogo pausado ou com o mouse sobre o botão MENU: os scripts
     // de combate consultam isso para o clique no botão não disparar ataque/Pulso.
-    public static bool BloqueiaComandos => pausado || ponteiroNoBotao;
+    public static bool BloqueiaComandos => pausado || ponteiroNoBotao || PauseMenu.Paused;
     private static bool pausado;
     private static bool ponteiroNoBotao;
 
@@ -45,9 +45,10 @@ public class PauseMenuHud : MonoBehaviour
 
     private static void AoCarregarCena(Scene cena, LoadSceneMode modo)
     {
-        if (BipLocator.FindRoot() == null || FindAnyObjectByType<PauseMenuHud>() != null)
+        if (BipLocator.FindRoot() == null || FindAnyObjectByType<PauseMenuHud>() != null ||
+            FindAnyObjectByType<PauseMenu>() != null)
         {
-            return; // menu ou cena sem Bip, ou HUD já existe
+            return; // menu ou cena sem Bip, HUD já existe, ou a cena tem o PauseMenu
         }
 
         new GameObject("HUD_Menu").AddComponent<PauseMenuHud>();
@@ -215,7 +216,7 @@ public class PauseMenuHud : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
 
         // Botão fixo no canto superior direito.
-        botaoMenu = CriarBotao("Botao_Menu", transform, "MENU  [Esc]", 24, false);
+        botaoMenu = CriarBotao("Botao_Menu", transform, TouchControls.Ativo ? "MENU" : "MENU  [Esc]", 24, false);
         RectTransform rect = (RectTransform)botaoMenu.transform;
         rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(1f, 1f);

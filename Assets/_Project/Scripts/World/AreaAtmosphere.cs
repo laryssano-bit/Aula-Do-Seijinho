@@ -1,13 +1,20 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 // Clima de cada área do mapa, aplicado enquanto o Bip está sobre o chão dela:
-//  - Vila (Chao_Vila): sombria, nebulosa e fria;
+//  - Vila (Chao_Vila) e o corredor até o Pátio (Chao_Corredor): nebulosa e
+//    fria, mas clara o bastante para explorar;
 //  - Pátio das Sentinelas (Chao_Patio): obscuro e avermelhado, mas claro o
-//    bastante para enxergar as Sentinelas.
+//    bastante para enxergar as Sentinelas;
+//  - Labirinto (Chao_Labirinto), o trecho do portão (Chao_Portao) e o corredor
+//    até a Forja (Chao_Corredor_Forja): o mesmo tom do Pátio, só que mais
+//    sombrio e fechado;
+//  - Forja Carmesim (Arena_Forja): sombria e bem vermelha, com neblina leve
+//    para o Imperador Rubro aparecer de longe.
 // Cada área tem neblina, luz (sol e ambiente) e um filtro de pós-processamento
 // (URP). Ao trocar de área o clima muda aos poucos; fora delas volta ao normal.
 // Um único componente controla todas as áreas para que não disputem a neblina
@@ -20,6 +27,8 @@ public class AreaAtmosphere : MonoBehaviour
     public class Clima
     {
         public string floorName;
+        [Tooltip("Outros chãos que usam este mesmo clima (ex.: um corredor).")]
+        public string[] extraFloors = new string[0];
         [Tooltip("Folga (m) além da borda do chão que ainda conta como a área.")]
         public float margin = 1f;
 
@@ -42,7 +51,7 @@ public class AreaAtmosphere : MonoBehaviour
         public Color vignetteColor = Color.black;
         [Range(0f, 1f)] public float filmGrainIntensity;
 
-        [NonSerialized] public Bounds area;
+        [NonSerialized] public readonly List<Bounds> areas = new List<Bounds>();
         [NonSerialized] public float peso;
         [NonSerialized] public Volume volume;
         [NonSerialized] public VolumeProfile perfil;
@@ -51,15 +60,22 @@ public class AreaAtmosphere : MonoBehaviour
     [Tooltip("Segundos para o clima de uma área entrar ou sair por completo.")]
     public float blendTime = 2f;
 
+    [Header("Postes da Vila")]
+    [Tooltip("Multiplica o brilho das luzes dos postes (1 = como está na cena).")]
+    public float lampIntensityScale = 3f;
+    [Tooltip("Multiplica o alcance das luzes dos postes (1 = como está na cena).")]
+    public float lampRangeScale = 1.4f;
+
     public Clima[] climas =
     {
         new Clima
         {
             floorName = "Chao_Vila",
-            fogColor = new Color(0.17f, 0.18f, 0.21f), fogDensity = 0.045f, // some quase tudo a ~40 m
-            sunIntensityScale = 0.45f, ambientScale = 0.55f, sunTint = new Color(0.75f, 0.8f, 0.95f),
-            postExposure = -0.6f, saturation = -40f, contrast = 15f, colorFilter = new Color(0.8f, 0.87f, 1f),
-            vignetteIntensity = 0.4f, filmGrainIntensity = 0.3f,
+            extraFloors = new[] { "Chao_Corredor" }, // corredor Vila -> Pátio
+            fogColor = new Color(0.3f, 0.32f, 0.37f), fogDensity = 0.032f, // some quase tudo a ~55 m
+            sunIntensityScale = 0.75f, ambientScale = 0.9f, sunTint = new Color(0.75f, 0.8f, 0.95f),
+            postExposure = 0f, saturation = -30f, contrast = 8f, colorFilter = new Color(0.88f, 0.93f, 1f),
+            vignetteIntensity = 0.25f, filmGrainIntensity = 0.2f,
         },
         new Clima
         {
@@ -69,6 +85,28 @@ public class AreaAtmosphere : MonoBehaviour
             sunIntensityScale = 0.7f, ambientScale = 0.8f, sunTint = new Color(1f, 0.68f, 0.58f),
             postExposure = -0.2f, saturation = -12f, contrast = 12f, colorFilter = new Color(1f, 0.8f, 0.74f),
             vignetteIntensity = 0.3f, vignetteColor = new Color(0.22f, 0.02f, 0.02f), filmGrainIntensity = 0.15f,
+        },
+        new Clima
+        {
+            floorName = "Chao_Labirinto",
+            // Trecho do portão (antes do labirinto) e corredor até a Forja (depois).
+            extraFloors = new[] { "Chao_Portao", "Chao_Corredor_Forja" },
+            // Tom do Pátio, mais escuro; a chave não brilha, então ainda precisa dar para vê-la.
+            fogColor = new Color(0.17f, 0.065f, 0.055f), fogDensity = 0.04f,
+            sunIntensityScale = 0.5f, ambientScale = 0.6f, sunTint = new Color(1f, 0.62f, 0.52f),
+            postExposure = -0.5f, saturation = -20f, contrast = 14f, colorFilter = new Color(1f, 0.77f, 0.7f),
+            vignetteIntensity = 0.4f, vignetteColor = new Color(0.14f, 0.01f, 0.01f), filmGrainIntensity = 0.22f,
+        },
+        new Clima
+        {
+            floorName = "Arena_Forja",
+            // A arena tem ~80 m: neblina fina, para ver o chefe da entrada. O filtro
+            // não zera verde e azul, para o Pulso (ciano) e os avisos dos espinhos
+            // continuarem fáceis de distinguir.
+            fogColor = new Color(0.24f, 0.035f, 0.03f), fogDensity = 0.014f,
+            sunIntensityScale = 0.55f, ambientScale = 0.6f, sunTint = new Color(1f, 0.45f, 0.36f),
+            postExposure = -0.35f, saturation = -5f, contrast = 16f, colorFilter = new Color(1f, 0.66f, 0.6f),
+            vignetteIntensity = 0.38f, vignetteColor = new Color(0.2f, 0f, 0f), filmGrainIntensity = 0.18f,
         },
     };
 
@@ -110,20 +148,23 @@ public class AreaAtmosphere : MonoBehaviour
         sol = EncontrarSol();
         GuardarOriginais();
         LigarPosProcessamento();
+        ClarearPostes();
 
         bool algumaArea = false;
         foreach (Clima c in climas)
         {
-            GameObject chao = GameObject.Find(c.floorName);
-            Renderer r = chao != null ? chao.GetComponent<Renderer>() : null;
-            if (r == null)
+            AdicionarChao(c, c.floorName);
+            foreach (string extra in c.extraFloors)
+            {
+                AdicionarChao(c, extra);
+            }
+
+            if (c.areas.Count == 0)
             {
                 continue;
             }
 
             algumaArea = true;
-            c.area = r.bounds;
-            c.area.Expand(new Vector3(c.margin * 2f, 0f, c.margin * 2f));
             CriarFiltro(c);
             // Começando dentro de uma área, o clima já aparece pronto.
             c.peso = BipDentro(c) ? 1f : 0f;
@@ -182,7 +223,45 @@ public class AreaAtmosphere : MonoBehaviour
         }
 
         Vector3 p = bip.position;
-        return p.x >= c.area.min.x && p.x <= c.area.max.x && p.z >= c.area.min.z && p.z <= c.area.max.z;
+        foreach (Bounds a in c.areas)
+        {
+            if (p.x >= a.min.x && p.x <= a.max.x && p.z >= a.min.z && p.z <= a.max.z)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void AdicionarChao(Clima c, string nome)
+    {
+        GameObject chao = GameObject.Find(nome);
+        Renderer r = chao != null ? chao.GetComponent<Renderer>() : null;
+        if (r == null)
+        {
+            return;
+        }
+
+        Bounds area = r.bounds;
+        area.Expand(new Vector3(c.margin * 2f, 0f, c.margin * 2f));
+        c.areas.Add(area);
+    }
+
+    // Deixa os postes da Vila mais fortes só durante o jogo (a cena não muda).
+    private void ClarearPostes()
+    {
+        GameObject decoracao = GameObject.Find("Decoracao_Vila");
+        if (decoracao == null)
+        {
+            return;
+        }
+
+        foreach (Light luz in decoracao.GetComponentsInChildren<Light>())
+        {
+            luz.intensity *= lampIntensityScale;
+            luz.range *= lampRangeScale;
+        }
     }
 
     // Mistura os valores originais com os das áreas, cada uma pelo seu peso.

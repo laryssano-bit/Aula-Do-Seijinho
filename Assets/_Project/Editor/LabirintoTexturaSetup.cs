@@ -69,6 +69,7 @@ public static class LabirintoTexturaSetup
         Material parede = CopiaDoMaterial(rMuro.sharedMaterial, MatParede);
 
         // Peças do labirinto: paredes têm Celula x altura; chão é um bloco grande.
+        Transform luzes = labirinto.Find(LabirintoIluminacaoSetup.RootName);
         int paredes = 0;
         bool temChao = false;
         foreach (Renderer r in labirinto.GetComponentsInChildren<Renderer>(true))
@@ -76,6 +77,11 @@ public static class LabirintoTexturaSetup
             if (r.GetComponentInParent<PatioGate>(true) != null || r.GetComponentInParent<MazeKey>(true) != null)
             {
                 continue; // portão e chave mantêm o visual próprio
+            }
+
+            if (luzes != null && r.transform.IsChildOf(luzes))
+            {
+                continue; // luminárias também
             }
 
             Undo.RecordObject(r, "Textura do Pátio");

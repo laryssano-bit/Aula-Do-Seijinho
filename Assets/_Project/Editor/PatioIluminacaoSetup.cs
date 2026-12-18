@@ -10,6 +10,7 @@ using UnityEngine.SceneManagement;
 // a ~3 m de altura, então não ocupam o chão nem atrapalham a patrulha das
 // Sentinelas (o NavMesh não muda). Os trechos dos portões ficam livres.
 // Rodar de novo recria tudo. Ctrl+Z desfaz.
+// As peças também são usadas por LabirintoIluminacaoSetup e ForjaIluminacaoSetup.
 public static class PatioIluminacaoSetup
 {
     private const string MenuPath = "Bip_project/Pátio/Iluminar Pátio das Sentinelas";
@@ -32,14 +33,22 @@ public static class PatioIluminacaoSetup
     private static readonly Color LampColor = new Color(1f, 0.5f, 0.3f);
 
     [MenuItem(MenuPath)]
-    private static void Iluminar()
+    private static void IluminarPeloMenu()
+    {
+        string relatorio = Iluminar();
+        EditorUtility.DisplayDialog("Pátio", relatorio != null
+            ? relatorio + "\n\nSalve a cena (Ctrl+S)."
+            : "Não encontrei o Chao_Patio. Abra a SampleScene.", "OK");
+    }
+
+    // Devolve o relatório, ou null se não houver Pátio. Também usado por PatioTamanhoSetup.
+    internal static string Iluminar()
     {
         Scene cena = SceneManager.GetActiveScene();
         GameObject chao = LabirintoSetup.Encontrar(PatioFloorName);
         if (chao == null || !LabirintoSetup.Medir(chao, out Bounds patio))
         {
-            EditorUtility.DisplayDialog("Pátio", "Não encontrei o Chao_Patio. Abra a SampleScene.", "OK");
-            return;
+            return null;
         }
 
         Undo.SetCurrentGroupName("Iluminar Pátio");
@@ -55,9 +64,7 @@ public static class PatioIluminacaoSetup
         SceneManager.MoveGameObjectToScene(raiz, cena);
         Undo.RegisterCreatedObjectUndo(raiz, "Criar iluminação do Pátio");
 
-        Material metal = AssetDatabase.LoadAssetAtPath<Material>(MetalMaterialPath) ??
-                         MaterialDaLuz("Mat_Arandela_Metal", new Color(0.1f, 0.1f, 0.11f), Color.black);
-        Material globo = MaterialDaLuz(GlobeMaterialName, new Color(0.9f, 0.45f, 0.3f), LampColor * GlobeGlow);
+        Materiais(out Material metal, out Material globo);
 
         var portoes = new List<Vector3>();
         foreach (PatioGate g in Object.FindObjectsByType<PatioGate>(FindObjectsInactive.Include))
@@ -93,13 +100,32 @@ public static class PatioIluminacaoSetup
                     continue;
                 }
 
-                if (!AcharMuro(p, lado.fora, out RaycastHit hit))
+                if (!AcharMuro(p, lado.fora, WallSearchDistance, out RaycastHit hit))
                 {
                     semMuro++;
                     continue;
                 }
 
-                CriarArandela(raiz.transform, hit.point, hit.normal, metal, globo, ++luzes);
+                CriarArandela(raiz.transform, hit.point, hit.normal, metal, globo, ++luzes,
+                    LampColor, LightIntensity, LightRange);
+            }
+        }
+
+        // Uma em cada pilar, virada para o meio do pátio (que os muros não alcançam).
+        int nosPilares = 0;
+        GameObject pilares = LabirintoSetup.Encontrar(PatioTamanhoSetup.PillarsRootName);
+        if (pilares != null)
+        {
+            foreach (Transform pilar in pilares.transform)
+            {
+                Vector3 paraOMeio = pilar.position.x > patio.center.x ? Vector3.left : Vector3.right;
+                Vector3 origem = new Vector3(pilar.position.x, y, pilar.position.z) + paraOMeio * WallSearchInset;
+                if (AcharMuro(origem, -paraOMeio, WallSearchInset, out RaycastHit hit))
+                {
+                    CriarArandela(raiz.transform, hit.point, hit.normal, metal, globo, ++luzes,
+                        LampColor, LightIntensity, LightRange);
+                    nosPilares++;
+                }
             }
         }
 
@@ -107,14 +133,14 @@ public static class PatioIluminacaoSetup
         EditorSceneManager.MarkSceneDirty(cena);
         Selection.activeGameObject = raiz;
 
-        string relatorio = $"Pátio iluminado: {luzes} luminárias de parede.";
+        string relatorio = $"Pátio iluminado: {luzes} luminárias ({nosPilares} nos pilares).";
         if (semMuro > 0)
         {
             relatorio += $"\n{semMuro} ponto(s) ficaram sem luminária por não haver muro ali.";
         }
 
         Debug.Log(relatorio + " Salve a cena (Ctrl+S).", raiz);
-        EditorUtility.DisplayDialog("Pátio", relatorio + "\n\nSalve a cena (Ctrl+S).", "OK");
+        return relatorio;
     }
 
     [MenuItem(MenuPath, true)]
@@ -138,9 +164,9 @@ public static class PatioIluminacaoSetup
     }
 
     // Primeiro muro sólido e visível na direção dada (paredes invisíveis e portões não contam).
-    private static bool AcharMuro(Vector3 origem, Vector3 direcao, out RaycastHit muro)
+    internal static bool AcharMuro(Vector3 origem, Vector3 direcao, float alcance, out RaycastHit muro)
     {
-        RaycastHit[] hits = Physics.RaycastAll(origem, direcao, WallSearchDistance, ~0, QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = Physics.RaycastAll(origem, direcao, alcance, ~0, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (h1, h2) => h1.distance.CompareTo(h2.distance));
         foreach (RaycastHit h in hits)
         {
@@ -158,7 +184,20 @@ public static class PatioIluminacaoSetup
         return false;
     }
 
-    private static void CriarArandela(Transform pai, Vector3 naParede, Vector3 normal, Material metal, Material globo, int n)
+    // Metal e globo aceso das luminárias.
+    internal static void Materiais(out Material metal, out Material globo)
+    {
+        metal = AssetDatabase.LoadAssetAtPath<Material>(MetalMaterialPath);
+        if (metal == null)
+        {
+            metal = MaterialDaLuz("Mat_Arandela_Metal", new Color(0.1f, 0.1f, 0.11f), Color.black);
+        }
+
+        globo = MaterialDaLuz(GlobeMaterialName, new Color(0.9f, 0.45f, 0.3f), LampColor * GlobeGlow);
+    }
+
+    internal static GameObject CriarArandela(Transform pai, Vector3 naParede, Vector3 normal, Material metal, Material globo, int n,
+        Color cor, float intensidade, float alcance)
     {
         normal.y = 0f;
         normal.Normalize();
@@ -180,14 +219,15 @@ public static class PatioIluminacaoSetup
         luzObj.transform.localPosition = new Vector3(0f, -0.05f, LampOffset + 0.1f);
         Light luz = luzObj.AddComponent<Light>();
         luz.type = LightType.Point;
-        luz.color = LampColor;
-        luz.intensity = LightIntensity;
-        luz.range = LightRange;
+        luz.color = cor;
+        luz.intensity = intensidade;
+        luz.range = alcance;
         luz.shadows = LightShadows.None; // barata e suave
+        return arandela;
     }
 
     // Cria (ou atualiza o brilho de) um material URP Lit em Art/Patio.
-    private static Material MaterialDaLuz(string nome, Color cor, Color emissao)
+    internal static Material MaterialDaLuz(string nome, Color cor, Color emissao)
     {
         if (!AssetDatabase.IsValidFolder(ArtFolder))
         {

@@ -29,6 +29,20 @@ public class VillageTutorial : MonoBehaviour
         "Pulso de Luz  –  Q ou clique esquerdo",
     };
 
+    // Os mesmos passos, na mesma ordem, com os controles do celular.
+    private static readonly string[] TextosToque =
+    {
+        "Andar  –  analógico à esquerda",
+        "Olhar ao redor  –  arraste à direita",
+        "Correr  –  CORRER, e ande",
+        "Pular  –  PULO",
+        "Agachar  –  AGACHAR",
+        "Dash  –  DASH",
+        "Golpe  –  GOLPE",
+        "Falar com o Arcano Lumen  –  FALAR",
+        "Pulso de Luz  –  PULSO",
+    };
+
     private readonly bool[] feito = new bool[Textos.Length];
     private float tempoAndando;
     private float tempoCorrendo;
@@ -118,7 +132,8 @@ public class VillageTutorial : MonoBehaviour
             return;
         }
 
-        bool bloqueado = Time.timeScale <= 0f || GameOverScreen.Showing || PauseMenuHud.BloqueiaComandos;
+        bool bloqueado = Time.timeScale <= 0f || GameOverScreen.Showing || PauseMenuHud.BloqueiaComandos ||
+                         BipAwakening.Playing;
         grupo.alpha = Mathf.MoveTowards(grupo.alpha, bloqueado ? 0f : 1f, Time.unscaledDeltaTime * 4f);
         if (bloqueado)
         {
@@ -226,9 +241,10 @@ public class VillageTutorial : MonoBehaviour
     {
         for (int i = 0; i < linhas.Length; i++)
         {
-            bool travado = (Passo)i == Passo.Pulso && !QuestFlags.HasLightPulse;
-            linhas[i].text = (feito[i] ? "[OK]  " : "[  ]  ") + Textos[i] +
-                             (travado ? "  (fale com o Lumen)" : "");
+            bool ehPulso = (Passo)i == Passo.Pulso;
+            bool travado = ehPulso && !QuestFlags.HasLightPulse;
+            linhas[i].text = (feito[i] ? "[OK]  " : "[  ]  ") + (TouchControls.Ativo ? TextosToque : Textos)[i] +
+                             (travado ? "  (fale com o Lumen)" : ehPulso ? "  (segure: carrega)" : "");
             linhas[i].color = feito[i] ? new Color(0.55f, 1f, 0.6f)
                             : travado ? new Color(1f, 1f, 1f, 0.45f)
                             : Color.white;

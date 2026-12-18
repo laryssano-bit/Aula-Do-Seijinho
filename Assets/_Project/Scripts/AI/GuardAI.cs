@@ -47,6 +47,12 @@ public class GuardAI : MonoBehaviour
     public float suspiciousLostTime = 2f;
     public float chaseLostTime = 4f;
 
+    // Consultados e usados pelo SentinelPulse (tiro de luz vermelha).
+    public GuardState State => currentState;
+    public bool SeesPlayer { get; private set; }
+    // Parada e virada para o Bip enquanto carrega o tiro.
+    public bool Aiming { get; set; }
+
     private Transform[] waypoints;
     private NavMeshPath patrolPath;
     private int currentWaypointIndex;
@@ -213,6 +219,7 @@ public class GuardAI : MonoBehaviour
         }
 
         bool seesPlayer = CanSeePlayer();
+        SeesPlayer = seesPlayer;
         if (seesPlayer)
         {
             lastSeenPosition = player.position;
@@ -288,9 +295,16 @@ public class GuardAI : MonoBehaviour
 
     private void AtualizarPerseguicao(bool seesPlayer)
     {
-        agent.isStopped = false;
+        agent.isStopped = Aiming;
         agent.speed = chaseSpeed;
-        VirarNaDirecaoDoMovimento();
+        if (Aiming)
+        {
+            VirarPara(player.position);
+        }
+        else
+        {
+            VirarNaDirecaoDoMovimento();
+        }
 
         float chaseDistance = Vector3.Distance(transform.position, player.position);
         if (seesPlayer && chaseDistance <= attackRange)
@@ -740,6 +754,13 @@ public class GuardAI : MonoBehaviour
                 return;
             }
 
+            // Já está no destino: o agente limpa o caminho ao chegar, não é falha.
+            if (ParadaNoDestino())
+            {
+                reportedPathFailure = false;
+                return;
+            }
+
             if (!reportedPathFailure)
             {
                 string pathStatus = agent.hasPath ? agent.pathStatus.ToString() : "sem caminho";
@@ -799,8 +820,17 @@ public class GuardAI : MonoBehaviour
             return Vector3.Distance(agent.nextPosition, destination) <= waypointTolerance;
         }
 
-        return agent.hasPath &&
-               agent.remainingDistance <= Mathf.Max(agent.stoppingDistance, waypointTolerance);
+        return ParadaNoDestino() ||
+               (agent.hasPath &&
+                agent.remainingDistance <= Mathf.Max(agent.stoppingDistance, waypointTolerance));
+    }
+
+    // Sem caminho, mas em cima do destino pedido.
+    private bool ParadaNoDestino()
+    {
+        return destinationRequested && !agent.pathPending && !agent.hasPath &&
+               Vector3.Distance(agent.nextPosition, requestedDestination) <=
+               Mathf.Max(agent.stoppingDistance, waypointTolerance);
     }
 
     private void VirarPara(Vector3 targetPosition)

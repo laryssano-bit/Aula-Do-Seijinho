@@ -29,8 +29,8 @@ public static class LabirintoSetup
     private static readonly string[] PatioWallNames = { "Muro_Oeste", "Muro_Leste", "Muro_Sul", "Muro_Norte_Oeste", "Muro_Norte_Leste" };
 
     // Grade do labirinto: colunas (X) x linhas (Z), em células quadradas.
-    private const int Colunas = 7;
-    private const int Linhas = 6;
+    internal const int Colunas = 7;
+    internal const int Linhas = 6;
     internal const float Celula = 4f;
     internal const float Espessura = 0.5f;
 

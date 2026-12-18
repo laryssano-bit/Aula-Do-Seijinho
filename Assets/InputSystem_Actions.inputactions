@@ -482,6 +482,17 @@
                 },
                 {
                     "name": "",
+                    "id": "5b0c7d1e-3f52-4a86-9c1d-7e2a4f8b6d90",
+                    "path": "<Gamepad>/rightTrigger",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "Pulse",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "11cfd33b-6a9d-40ea-8ca9-e075c98bde28",
                     "path": "<Keyboard>/q",
                     "interactions": "",

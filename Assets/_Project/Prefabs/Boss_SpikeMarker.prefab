@@ -79,5 +79,5 @@ MonoBehaviour:
   player: {fileID: 0}
   spikeVisual: {fileID: 623853939116135520}
   warningTime: 1
-  damageRadius: 1.2
+  damageRadius: 2.4
   damage: 15

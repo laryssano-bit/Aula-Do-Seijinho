@@ -210,12 +210,15 @@ public class PatioGate : MonoBehaviour
 
         if (!QuestFlags.HasLightPulse)
         {
-            return "PORTÃO FECHADO\n<size=34>Fale com o Arcano Lumen (E)</size>";
+            return TouchControls.Ativo
+                ? "PORTÃO FECHADO\n<size=34>Fale com o Arcano Lumen</size>"
+                : "PORTÃO FECHADO\n<size=34>Fale com o Arcano Lumen (E)</size>";
         }
 
         int acertos = trainingTarget != null ? trainingTarget.Hits : 0;
         int total = trainingTarget != null ? trainingTarget.hitsRequired : 1;
-        return $"TREINE O PULSO DE LUZ\n<size=34>Acerte o cristal com o Pulso (Q ou clique)  {acertos}/{total}</size>";
+        string comando = TouchControls.Ativo ? "botão PULSO" : "Q ou clique";
+        return $"TREINE O PULSO DE LUZ\n<size=34>Acerte o cristal com o Pulso ({comando})  {acertos}/{total}</size>";
     }
 
     private void AtualizarPlaca()

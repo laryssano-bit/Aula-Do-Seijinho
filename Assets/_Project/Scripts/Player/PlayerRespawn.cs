@@ -32,7 +32,6 @@ public class PlayerRespawn : MonoBehaviour
     [Tooltip("Quantos metros para dentro da arena o Bip renasce (na entrada da Forja, já do lado trancado).")]
     public float checkpointRecuo = 2.5f;
     private BossController chefe;
-    private bool checkpointAtivo;
     private Vector3 checkpointPosicao;
     private Quaternion checkpointRotacao;
     private int mortesNoChefe;
@@ -71,6 +70,7 @@ public class PlayerRespawn : MonoBehaviour
 
     private void Awake()
     {
+        Checkpoint.HasPoint = false; // a cena recomeçou: o ponto antigo não vale mais
         bipRoot = BipLocator.FindRoot(transform);
         if (bipRoot == null)
         {
@@ -164,17 +164,22 @@ public class PlayerRespawn : MonoBehaviour
         // a 2ª, ou qualquer morte antes da luta, reinicia todo o percurso.
         bool chefeVivo = chefe != null && chefe.health != null && chefe.health.Current > 0;
         System.Action aoContinuar = ReiniciarPercurso;
-        if (checkpointAtivo && chefeVivo)
+        bool derrotaFinal = false;
+        if (Checkpoint.HasPoint && chefeVivo)
         {
             mortesNoChefe++;
             if (mortesNoChefe == 1)
             {
                 aoContinuar = VoltarAoCheckpoint;
             }
+            else
+            {
+                derrotaFinal = true;
+            }
         }
 
         // CONTINUE: executa a escolha enquanto a tela ainda cobre o jogo.
-        yield return gameOver.Show(aoContinuar);
+        yield return gameOver.Show(aoContinuar, derrotaFinal);
 
         morrendo = false;
     }
@@ -188,7 +193,7 @@ public class PlayerRespawn : MonoBehaviour
     // (chefe acordado e Bip dentro da Forja), ela vira o checkpoint.
     private void AtualizarCheckpoint()
     {
-        if (checkpointAtivo || bipRoot == null || morrendo)
+        if (Checkpoint.HasPoint || bipRoot == null || morrendo)
         {
             return;
         }
@@ -227,7 +232,7 @@ public class PlayerRespawn : MonoBehaviour
         paraDentro = paraDentro.sqrMagnitude > 0.0001f ? paraDentro.normalized : bipRoot.forward;
         checkpointPosicao = temPosicaoFora ? entrada + paraDentro * checkpointRecuo : entrada;
         checkpointRotacao = Quaternion.LookRotation(paraDentro, Vector3.up);
-        checkpointAtivo = true;
+        Checkpoint.HasPoint = true;
         mortesNoChefe = 0;
         Debug.Log($"Checkpoint marcado na entrada da Forja Carmesim ({checkpointPosicao}).", this);
     }
