@@ -479,7 +479,7 @@ public sealed class SpikeRainState : BossState
 
         for (int i = 0; i < boss.SpikeCount; i++)
         {
-            Vector2 offset = Random.insideUnitCircle * 4f;
+            Vector2 offset = Random.insideUnitCircle * boss.spikeSpread;
             Vector3 position = boss.player.position + new Vector3(offset.x, 0f, offset.y);
             if (boss.agent != null)
             {

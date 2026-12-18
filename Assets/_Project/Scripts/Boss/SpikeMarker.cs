@@ -7,6 +7,7 @@ using UnityEngine;
 //    pisca cada vez mais rápido por "warningTime" (mínimo 1 s).
 // 2. Espinhos de cristal carmesim brotam do chão, dão "damage" ao Bip dentro de
 //    "damageRadius" e afundam de novo; o marcador se destrói.
+// Uma luz carmesim pulsa com o aviso, estoura na erupção e some com os espinhos.
 // Os modelos (anel e espinhos) são gerados por código: funciona com qualquer
 // prefab ligado ao BossController (os antigos tinham o espinho achatado ou vazio).
 public class SpikeMarker : MonoBehaviour
@@ -16,15 +17,26 @@ public class SpikeMarker : MonoBehaviour
     [Tooltip("Não usado pelos modelos novos; mantido para prefabs antigos.")]
     public GameObject spikeVisual;
     public float warningTime = 1f;
-    public float damageRadius = 1.2f;
+    public float damageRadius = 2.4f;
     public int damage = 15;
 
     [Header("Espinhos")]
-    public int spikeCount = 7;
-    public float spikeHeight = 1.4f;
+    public int spikeCount = 15;
+    public float spikeHeight = 1.8f;
     public float riseTime = 0.12f;
     public float holdTime = 0.45f;
     public float sinkTime = 0.25f;
+
+    [Header("Luz dos espinhos")]
+    public Color lightColor = new Color(1f, 0.22f, 0.08f);
+    [Tooltip("Alcance da luz (m).")]
+    public float lightRange = 11f;
+    [Tooltip("Brilho máximo enquanto o aviso pisca.")]
+    public float warningLight = 2f;
+    [Tooltip("Brilho do estouro quando os espinhos brotam.")]
+    public float burstLight = 9f;
+    [Tooltip("Brilho que sobra enquanto os espinhos ficam de pé.")]
+    public float holdLight = 3f;
 
     private static Mesh coneMesh;
     private static Mesh discMesh;
@@ -36,6 +48,7 @@ public class SpikeMarker : MonoBehaviour
     private Renderer disco;
     private Renderer anel;
     private Transform grupoEspinhos;
+    private Light luz;
     private MaterialPropertyBlock bloco;
 
     private void Awake()
@@ -113,7 +126,7 @@ public class SpikeMarker : MonoBehaviour
         {
             bool centro = i == 0;
             float angulo = (i - 1) * Mathf.PI * 2f / Mathf.Max(1, total - 1) + Random.Range(-0.25f, 0.25f);
-            float distancia = centro ? 0f : damageRadius * Random.Range(0.45f, 0.8f);
+            float distancia = centro ? 0f : damageRadius * (i % 2 == 0 ? Random.Range(0.35f, 0.5f) : Random.Range(0.7f, 0.88f));
             float altura = spikeHeight * (centro ? 1f : Random.Range(0.55f, 0.85f));
             float raio = (centro ? 0.22f : 0.15f) * Mathf.Max(0.5f, damageRadius / 1.2f);
 
@@ -130,6 +143,18 @@ public class SpikeMarker : MonoBehaviour
         // Começam escondidos dentro do chão.
         grupoEspinhos.localPosition = Vector3.down * (spikeHeight + 0.1f);
         grupoEspinhos.gameObject.SetActive(false);
+
+        // Luz acima do chão, apagada até o aviso começar. Sem sombra: são vários
+        // espinhos ao mesmo tempo na Fase 2.
+        GameObject luzObj = new GameObject("Luz_Espinhos");
+        luzObj.transform.SetParent(visual, false);
+        luzObj.transform.localPosition = Vector3.up * 1.2f;
+        luz = luzObj.AddComponent<Light>();
+        luz.type = LightType.Point;
+        luz.color = lightColor;
+        luz.range = lightRange;
+        luz.intensity = 0f;
+        luz.shadows = LightShadows.None;
     }
 
     private IEnumerator Avisar(float duracao)
@@ -141,6 +166,8 @@ public class SpikeMarker : MonoBehaviour
             float brilho = 0.5f + 0.5f * Mathf.Sin(t * ritmo * Mathf.PI * 2f);
             Pintar(disco, new Color(0.9f, 0.08f, 0.05f, Mathf.Lerp(0.25f, 0.5f, brilho)), 1.5f + 2.5f * brilho);
             Pintar(anel, new Color(1f, 0.45f, 0.1f, 1f), 2f + 4f * brilho);
+            // A luz pisca junto e fica mais forte perto da erupção.
+            luz.intensity = warningLight * Mathf.Lerp(0.3f, 1f, k) * Mathf.Lerp(0.35f, 1f, brilho);
             // O anel fecha um pouco até a hora dos espinhos.
             float escala = damageRadius * Mathf.Lerp(1.15f, 1f, k);
             anel.transform.localScale = new Vector3(escala, 1f, escala);
@@ -160,19 +187,26 @@ public class SpikeMarker : MonoBehaviour
         {
             float k = 1f - Mathf.Pow(1f - t / riseTime, 3f);
             grupoEspinhos.localPosition = Vector3.Lerp(escondido, Vector3.zero, k);
+            luz.intensity = burstLight * k;
             yield return null;
         }
 
         grupoEspinhos.localPosition = Vector3.zero;
         ApplyDamage();
 
-        yield return new WaitForSeconds(holdTime);
+        // De pé: o estouro de luz baixa até o brilho de espera.
+        for (float t = 0f; t < holdTime; t += Time.deltaTime)
+        {
+            luz.intensity = Mathf.Lerp(burstLight, holdLight, t / holdTime);
+            yield return null;
+        }
 
         // Afunda e some.
         for (float t = 0f; t < sinkTime; t += Time.deltaTime)
         {
             float k = t / sinkTime;
             grupoEspinhos.localPosition = Vector3.Lerp(Vector3.zero, escondido, k * k);
+            luz.intensity = holdLight * (1f - k);
             Pintar(disco, new Color(0.3f, 0.02f, 0.02f, 0.45f * (1f - k)), 0.5f * (1f - k));
             Pintar(anel, new Color(1f, 0.3f, 0.05f, 1f - k), 1f - k);
             yield return null;

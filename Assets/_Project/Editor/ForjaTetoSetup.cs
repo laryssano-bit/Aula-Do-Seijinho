@@ -20,9 +20,10 @@ public static class ForjaTetoSetup
     private const string PillarPrefix = "Pilar";
     private const float CeilingThickness = 0.4f;
 
-    // Altura da Forja (m): o dobro das paredes da greybox, para o chefe e a
-    // cinemática terem espaço.
-    internal const float ForgeHeight = 12f;
+    // Altura da Forja (m): o Imperador Rubro aumentado tem ~12,6 m; o resto é
+    // folga para ele erguer os braços e para a
+    // cinemática ter espaço.
+    internal const float ForgeHeight = 20f;
     private const float DefaultGreyboxHeight = 6f;
 
     [MenuItem(MenuPath)]

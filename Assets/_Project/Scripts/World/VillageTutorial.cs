@@ -118,7 +118,8 @@ public class VillageTutorial : MonoBehaviour
             return;
         }
 
-        bool bloqueado = Time.timeScale <= 0f || GameOverScreen.Showing || PauseMenuHud.BloqueiaComandos;
+        bool bloqueado = Time.timeScale <= 0f || GameOverScreen.Showing || PauseMenuHud.BloqueiaComandos ||
+                         BipAwakening.Playing;
         grupo.alpha = Mathf.MoveTowards(grupo.alpha, bloqueado ? 0f : 1f, Time.unscaledDeltaTime * 4f);
         if (bloqueado)
         {
@@ -226,9 +227,10 @@ public class VillageTutorial : MonoBehaviour
     {
         for (int i = 0; i < linhas.Length; i++)
         {
-            bool travado = (Passo)i == Passo.Pulso && !QuestFlags.HasLightPulse;
+            bool ehPulso = (Passo)i == Passo.Pulso;
+            bool travado = ehPulso && !QuestFlags.HasLightPulse;
             linhas[i].text = (feito[i] ? "[OK]  " : "[  ]  ") + Textos[i] +
-                             (travado ? "  (fale com o Lumen)" : "");
+                             (travado ? "  (fale com o Lumen)" : ehPulso ? "  (segure: carrega)" : "");
             linhas[i].color = feito[i] ? new Color(0.55f, 1f, 0.6f)
                             : travado ? new Color(1f, 1f, 1f, 0.45f)
                             : Color.white;

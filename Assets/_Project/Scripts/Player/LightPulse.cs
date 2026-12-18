@@ -6,6 +6,19 @@ public class LightPulse : MonoBehaviour
     public int damage = 15;
     public float lifetime = 3f;
 
+    [Header("Luz do disparo")]
+    public Color lightColor = new Color(0.3f, 0.88f, 1f);
+    [Tooltip("Brilho da luz enquanto o Pulso voa.")]
+    public float lightIntensity = 6f;
+    [Tooltip("Alcance da luz (m).")]
+    public float lightRange = 9f;
+    [Tooltip("Quantas vezes mais forte é o clarão na hora do disparo.")]
+    public float muzzleFlash = 2f;
+    public float muzzleFlashTime = 0.12f;
+    [Tooltip("Quantas vezes mais forte é o estouro de luz no impacto.")]
+    public float impactFlash = 2.5f;
+    public float impactFadeTime = 0.35f;
+
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -27,6 +40,29 @@ public class LightPulse : MonoBehaviour
         }
         previousPosition = transform.position;
         Destroy(gameObject, lifetime);
+    }
+
+    // No Start, para a luz já sair com os valores do pulso carregado.
+    private void Start()
+    {
+        PulseLight.Criar(this);
+    }
+
+    // Pulso carregado: maior, mais forte, mais brilhante e com rastro de luz.
+    // Chamado logo depois de criar o projétil.
+    public void Carregar(int dano, float tamanho, float brilho)
+    {
+        damage = dano;
+        transform.localScale *= tamanho;
+        lightIntensity *= brilho;
+        lightRange *= Mathf.Sqrt(brilho);
+        if (projectileCollider != null)
+        {
+            // O corpo cresce menos que o visual, para não raspar em paredes e no chão.
+            projectileCollider.radius *= Mathf.Lerp(1f, tamanho, 0.4f) / tamanho;
+        }
+
+        PulseTrail.Criar(transform, lightColor, lightIntensity);
     }
 
     private void FixedUpdate()

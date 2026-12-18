@@ -28,6 +28,8 @@ public class BossController : MonoBehaviour, IStunnable
     public float spikeIntervalPhaseOne = 7f;
     public int spikesPhaseOne = 4;
     public int spikesPhaseTwo = 7;
+    [Tooltip("Raio (m) em volta do Bip onde os espinhos caem.")]
+    public float spikeSpread = 7f;
     [Tooltip("Chance de usar os espinhos em vez do escudo quando o Bip está perto.")]
     [Range(0f, 1f)] public float closeSpecialChance = 0.55f;
     [Tooltip("Vida (fração) em que começa a Fase 2.")]

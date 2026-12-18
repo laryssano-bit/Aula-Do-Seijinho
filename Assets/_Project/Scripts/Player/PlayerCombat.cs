@@ -26,6 +26,23 @@ public class PlayerCombat : MonoBehaviour
     public float pulseSpeed = 18f;
     public float aimDistance = 100f;
 
+    [Header("Pulso carregado (segurar e soltar)")]
+    [Tooltip("Segundos segurando o botão até a carga começar.")]
+    public float chargeDelay = 0.2f;
+    [Tooltip("Segundos para a carga encher.")]
+    public float chargeTime = 1.2f;
+    [Tooltip("Carga mínima (0 a 1) para o pulso carregado sair ao soltar.")]
+    [Range(0.05f, 1f)] public float minCharge = 0.3f;
+    [Tooltip("Quantas vezes o dano do pulso normal, com a carga cheia.")]
+    public float chargedDamage = 3f;
+    [Tooltip("Quantas vezes o tamanho do pulso normal, com a carga cheia.")]
+    public float chargedSize = 2.2f;
+    [Tooltip("Quantas vezes o brilho do pulso normal, com a carga cheia.")]
+    public float chargedGlow = 2f;
+
+    private float inicioDaCarga = -1f;
+    private PulseChargeEffect efeitoDaCarga;
+
     private InputAction attackAction;
     private InputAction pulseAction;
     private float nextPulseTime;
@@ -99,11 +116,13 @@ public class PlayerCombat : MonoBehaviour
 
         if (DialogueUI.Instance != null && DialogueUI.Instance.Busy)
         {
+            CancelarCarga();
             return;
         }
 
         if (PauseMenuHud.BloqueiaComandos)
         {
+            CancelarCarga();
             return; // jogo pausado ou clique no botão MENU do HUD
         }
 
@@ -116,8 +135,58 @@ public class PlayerCombat : MonoBehaviour
             pulseAction != null &&
             pulseAction.WasPressedThisFrame())
         {
-            DispararPulsoDeLuz();
+            DispararPulsoDeLuz(0f);
+            inicioDaCarga = Time.time; // continuar segurando carrega o próximo
         }
+
+        AtualizarCarga();
+    }
+
+    // Segurar o botão carrega; soltar dispara o pulso maior.
+    private void AtualizarCarga()
+    {
+        if (inicioDaCarga < 0f)
+        {
+            return;
+        }
+
+        float carga = Mathf.Clamp01((Time.time - inicioDaCarga - chargeDelay) / Mathf.Max(0.01f, chargeTime));
+        if (pulseAction.IsPressed())
+        {
+            if (carga > 0f)
+            {
+                if (efeitoDaCarga == null)
+                {
+                    efeitoDaCarga = PulseChargeEffect.Criar(firePoint, lightPulsePrefab);
+                }
+
+                efeitoDaCarga.Carga = carga;
+            }
+
+            return;
+        }
+
+        CancelarCarga();
+        if (carga >= minCharge)
+        {
+            DispararPulsoDeLuz(carga);
+        }
+    }
+
+    private void CancelarCarga()
+    {
+        inicioDaCarga = -1f;
+        if (efeitoDaCarga != null)
+        {
+            Destroy(efeitoDaCarga.gameObject);
+            efeitoDaCarga = null;
+        }
+    }
+
+    // Morte e cutscenes desligam este componente: a carga se perde.
+    private void OnDisable()
+    {
+        CancelarCarga();
     }
 
     private Animator EncontrarAnimatorDeAtaque()
@@ -176,7 +245,8 @@ public class PlayerCombat : MonoBehaviour
         MeleeHit.Aplicar(hitPoint, raiz != null ? raiz : ownerRoot, meleeHitboxSize, meleeHitDamage, logMeleeHits, this);
     }
 
-    private void DispararPulsoDeLuz()
+    // carga: 0 = pulso normal; até 1 = pulso carregado.
+    private void DispararPulsoDeLuz(float carga)
     {
         if (Time.time < nextPulseTime)
         {
@@ -241,11 +311,20 @@ public class PlayerCombat : MonoBehaviour
             shotDirection = aimRay.direction;
         }
 
+        if (carga > 0f)
+        {
+            pulse.Carregar(
+                Mathf.RoundToInt(pulse.damage * Mathf.Lerp(1f, chargedDamage, carga)),
+                Mathf.Lerp(1f, chargedSize, carga),
+                Mathf.Lerp(1f, chargedGlow, carga));
+        }
+
         pulse.SetOwner(ownerRoot);
         pulseObject.transform.rotation = Quaternion.LookRotation(shotDirection.normalized, Vector3.up);
         pulse.SetAimTarget(aimedHealth);
         body.linearVelocity = shotDirection.normalized * pulseSpeed;
         nextPulseTime = Time.time + pulseShotCooldown;
+        PulseSound.Disparo(firePoint, carga);
     }
 
     private void OnDrawGizmosSelected()

@@ -21,6 +21,7 @@ public static class GameSave
         QuestFlags.BossDefeated = false;
         QuestFlags.HasMazeKey = false;
         QuestFlags.VillageTutorialDone = false;
+        Checkpoint.HasPoint = false;
         carregarAoAbrir = false;
         SceneManager.LoadScene(cenaDoJogo);
     }
