@@ -66,7 +66,6 @@ public class MainMenu : MonoBehaviour
         Ligar(continueButton, Continuar);
         Ligar(optionsButton, AbrirOpcoes);
         Ligar(creditsButton, OpenCredits);
-        Ligar(creditsBackButton, CloseCredits);
         Ligar(quitButton, QuitGame);
         Ligar(backButton, FecharOpcoes);
 
@@ -148,16 +147,12 @@ public class MainMenu : MonoBehaviour
 
     private void Update()
     {
-        // Esc ou B fecha o painel aberto.
+        // Esc ou B fecha as opções (os créditos se fecham no CreditsPanel).
         bool voltar = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
                       (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame);
         if (voltar && OpcoesAbertas)
         {
             FecharOpcoes();
-        }
-        else if (voltar && CreditosAbertos)
-        {
-            CloseCredits();
         }
         else if (voltar && TutorialAberto)
         {
@@ -254,14 +249,17 @@ public class MainMenu : MonoBehaviour
     public void QuitGame()
     {
         if (saindo) return;
-        StartCoroutine(Trocar(() =>
-        {
+        StartCoroutine(Trocar(CloseGame));
+    }
+
+    // Também usado pelo botão Sair do menu de pausa.
+    public static void CloseGame()
+    {
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
+        UnityEditor.EditorApplication.isPlaying = false;
 #else
-            Application.Quit();
+        Application.Quit();
 #endif
-        }));
     }
 
     private bool OpcoesAbertas => optionsPanel != null && optionsPanel.activeSelf;

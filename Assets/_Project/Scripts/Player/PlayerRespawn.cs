@@ -164,6 +164,7 @@ public class PlayerRespawn : MonoBehaviour
         // a 2ª, ou qualquer morte antes da luta, reinicia todo o percurso.
         bool chefeVivo = chefe != null && chefe.health != null && chefe.health.Current > 0;
         System.Action aoContinuar = ReiniciarPercurso;
+        bool derrotaFinal = false;
         if (Checkpoint.HasPoint && chefeVivo)
         {
             mortesNoChefe++;
@@ -171,10 +172,14 @@ public class PlayerRespawn : MonoBehaviour
             {
                 aoContinuar = VoltarAoCheckpoint;
             }
+            else
+            {
+                derrotaFinal = true;
+            }
         }
 
         // CONTINUE: executa a escolha enquanto a tela ainda cobre o jogo.
-        yield return gameOver.Show(aoContinuar);
+        yield return gameOver.Show(aoContinuar, derrotaFinal);
 
         morrendo = false;
     }
